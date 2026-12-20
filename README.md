@@ -1,4 +1,4 @@
-# HollowX — v2.2.0 Stealth Core
+# HollowX — v2.3.0 Obsidian Core
 
 > **Reclaim your digital sovereignty.** HollowX is an advanced privacy defense suite for Android that isolates untrusted applications, spoofs device fingerprints, and shields your personal identity from tracker networks and telemetry surveillance.
 

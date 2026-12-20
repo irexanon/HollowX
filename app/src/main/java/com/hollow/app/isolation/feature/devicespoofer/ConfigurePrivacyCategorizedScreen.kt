@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -65,6 +66,7 @@ import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.ui.components.GroupedList
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
+import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
 import java.util.UUID
 
 /**
@@ -330,9 +332,9 @@ fun ConfigurePrivacyCategorizedScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(scheme.surface)
+                            .background(scheme.surfaceContainerHigh)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -349,15 +351,15 @@ fun ConfigurePrivacyCategorizedScreen(
                         bitmap = iconBitmap,
                         contentDescription = appInfo.appName,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = appInfo.appName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = scheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -369,7 +371,7 @@ fun ConfigurePrivacyCategorizedScreen(
                     }
                     Text(
                         text = "${appInfo.packageName}$profileSuffix",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                         color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -393,14 +395,14 @@ fun ConfigurePrivacyCategorizedScreen(
                         imageVector = Icons.Default.Restore,
                         contentDescription = "Reset to Original",
                         tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(2.dp))
                 Button(
                     onClick = saveConfiguration,
                     shape = RoundedCornerShape(50),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("save_privacy_config_btn")
@@ -408,12 +410,12 @@ fun ConfigurePrivacyCategorizedScreen(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Save",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
             }
@@ -984,8 +986,8 @@ internal fun NativeSectionHeader(title: String) {
     val scheme = MaterialTheme.colorScheme
     Text(
         text = title,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = scheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = scheme.primary,
         modifier = Modifier.padding(horizontal = 4.dp)
     )
 }
@@ -1049,25 +1051,33 @@ private fun NativeInputField(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = scheme.onSurfaceVariant,
-            modifier = Modifier.width(116.dp)
+            modifier = Modifier.width(108.dp)
         )
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = scheme.onSurface,
-                fontWeight = FontWeight.SemiBold
-            ),
-            cursorBrush = SolidColor(scheme.onSurface),
+        Surface(
+            color = scheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
-        )
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = scheme.onSurface,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                cursorBrush = SolidColor(scheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        }
     }
 }
 
@@ -1097,11 +1107,11 @@ internal fun NativeIdentifierRow(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.onSurface
                 ),
-                cursorBrush = SolidColor(scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1112,7 +1122,7 @@ internal fun NativeIdentifierRow(
             Icon(
                 imageVector = Icons.Default.Refresh,
                 contentDescription = "Randomize $label",
-                tint = scheme.onSurfaceVariant,
+                tint = scheme.primary,
                 modifier = Modifier.size(18.dp)
             )
         }

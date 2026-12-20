@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -92,6 +95,8 @@ import com.hollow.app.isolation.feature.dashboard.DashboardViewModel
 import com.hollow.app.isolation.model.AuditAction
 import com.hollow.app.isolation.ui.components.HollowScreenHeader
 import com.hollow.app.isolation.ui.components.HollowSectionLabel
+import com.hollow.app.isolation.ui.navigation.rememberCountUp
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.isolation.util.friendlyPathSummary
 import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
@@ -505,7 +510,10 @@ fun AuditLogsScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -527,7 +535,8 @@ fun AuditLogsScreen(
                         AuditLogTimelineRow(
                             log = log,
                             shape = groupedRowShape(isTop = isTop, isBottom = isBottom),
-                            onClick = { selectedLog = log }
+                            onClick = { selectedLog = log },
+                            modifier = Modifier.staggerIn(index, listState)
                         )
                         if (!isBottom) {
                             Spacer(modifier = Modifier.height(2.dp))
@@ -604,11 +613,19 @@ private fun LogSummaryTile(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val animatedCount = rememberCountUp(target = count)
+    val bgColor = if (isSelected) {
+        lerp(scheme.primaryContainer, scheme.surfaceContainerLow, 0.50f)
+    } else {
+        scheme.surfaceContainerLow
+    }
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) scheme.surfaceContainerHigh else scheme.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = bgColor),
         shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            0.5.dp,
+            if (isSelected) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.45f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -640,9 +657,9 @@ private fun LogSummaryTile(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = scheme.onSurface,
+                text = animatedCount.toString(),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isSelected) scheme.primary else scheme.onSurface,
                 maxLines = 1
             )
         }
@@ -653,7 +670,8 @@ private fun LogSummaryTile(
 private fun AuditLogTimelineRow(
     log: AccessAuditLog,
     shape: RoundedCornerShape,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val style = resolveLogVisualStyle(log, scheme)
@@ -662,10 +680,10 @@ private fun AuditLogTimelineRow(
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
         shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable { onClick() }

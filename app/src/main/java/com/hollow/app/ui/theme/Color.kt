@@ -3,85 +3,101 @@ package com.hollow.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================================
-// Monochrome Black & White Palette (M3 Expressive Spec)
+// HollowX Monochromatic Palette
+// - AMOLED displays: Pure #000000 canvas + deep charcoal elevated cards
+// - Non-AMOLED displays: Darker neutral carbon black (#080809) canvas
 // ============================================================================
 
-// Light Scheme Roles
-val MonoPrimaryLight = Color(0xFF000000)
+// Light Scheme Roles (Pure Monochrome Crisp White & Charcoal)
+val MonoPrimaryLight = Color(0xFF111113)
 val MonoOnPrimaryLight = Color(0xFFFFFFFF)
-val MonoPrimaryContainerLight = Color(0xFF000000)
-val MonoOnPrimaryContainerLight = Color(0xFFFFFFFF)
+val MonoPrimaryContainerLight = Color(0xFFE4E4E7)
+val MonoOnPrimaryContainerLight = Color(0xFF111113)
 
-val MonoSecondaryLight = Color(0xFF111827)
-val MonoSecondaryContainerLight = Color(0xFFF3F4F6)
+val MonoSecondaryLight = Color(0xFF3F3F46)
+val MonoSecondaryContainerLight = Color(0xFFF0F0F2)
 
-val MonoTertiaryLight = Color(0xFF4B5563)
-val MonoTertiaryContainerLight = Color(0xFFE5E7EB)
+val MonoTertiaryLight = Color(0xFF52525B)
+val MonoTertiaryContainerLight = Color(0xFFEAEAEF)
 
 val MonoErrorLight = Color(0xFFDC2626)
 val MonoErrorContainerLight = Color(0xFFFEE2E2)
 val MonoOnErrorContainerLight = Color(0xFF7F1D1D)
 
-val MonoBackgroundLight = Color(0xFFF6F8FB)
+val MonoBackgroundLight = Color(0xFFF7F7F8)
 val MonoSurfaceLight = Color(0xFFFFFFFF)
-val MonoSurfaceVariantLight = Color(0xFFEEF1F5)
-val MonoOnSurfaceLight = Color(0xFF111827)
-val MonoOnBackgroundLight = Color(0xFF111827)
-val MonoOnSurfaceVariantLight = Color(0xFF5F6368)
+val MonoSurfaceVariantLight = Color(0xFFECECEF)
+val MonoOnSurfaceLight = Color(0xFF111113)
+val MonoOnBackgroundLight = Color(0xFF111113)
+val MonoOnSurfaceVariantLight = Color(0xFF52525B)
 
-val MonoOutlineLight = Color(0xFF9AA0A6)
-val MonoOutlineVariantLight = Color(0xFFE0E3E7)
+val MonoOutlineLight = Color(0xFFA1A1AA)
+val MonoOutlineVariantLight = Color(0xFFE4E4E7)
 
 val MonoSurfaceContainerLowestLight = Color(0xFFFFFFFF)
-val MonoSurfaceContainerLowLight = Color(0xFFF3F5F8)
-val MonoSurfaceContainerLight = Color(0xFFECEFF4)
-val MonoSurfaceContainerHighLight = Color(0xFFE2E6EC)
-val MonoSurfaceContainerHighestLight = Color(0xFFD9DEE6)
-val MonoInverseSurfaceLight = Color(0xFF111111)
+val MonoSurfaceContainerLowLight = Color(0xFFF2F2F4)
+val MonoSurfaceContainerLight = Color(0xFFEAEAEF)
+val MonoSurfaceContainerHighLight = Color(0xFFE2E2E6)
+val MonoSurfaceContainerHighestLight = Color(0xFFD7D7DC)
+val MonoInverseSurfaceLight = Color(0xFF111113)
 
-// Dark Scheme Roles (Google Material 3 / Play Store Dark Palette: #131314 canvas, #1E1F20 cards, #282A2C containers, #9AA0A6 muted ink)
+// Shared Monochromatic Dark Foreground & Accent Roles
 val MonoPrimaryDark = Color(0xFFFFFFFF)
-val MonoOnPrimaryDark = Color(0xFF131314)
-val MonoPrimaryContainerDark = Color(0xFF282A2C)
-val MonoOnPrimaryContainerDark = Color(0xFFFFFFFF)
+val MonoOnPrimaryDark = Color(0xFF000000)
+val MonoPrimaryContainerDark = Color(0xFF202023)
+val MonoOnPrimaryContainerDark = Color(0xFFF4F4F5)
 
-val MonoSecondaryDark = Color(0xFFE3E3E3)
-val MonoSecondaryContainerDark = Color(0xFF282A2C)
+val MonoSecondaryDark = Color(0xFFD4D4D8)
+val MonoSecondaryContainerDark = Color(0xFF18181B)
+val MonoOnSecondaryContainerDark = Color(0xFFE4E4E7)
 
-val MonoTertiaryDark = Color(0xFFBDC1C6)
-val MonoTertiaryContainerDark = Color(0xFF282A2C)
+val MonoTertiaryDark = Color(0xFFA1A1AA)
+val MonoTertiaryContainerDark = Color(0xFF141417)
+val MonoOnTertiaryContainerDark = Color(0xFFE4E4E7)
 
-val MonoErrorDark = Color(0xFFEF4444)
-val MonoErrorContainerDark = Color(0xFF450A0A)
-val MonoOnErrorContainerDark = Color(0xFFFECACA)
+val MonoErrorDark = Color(0xFFF87171)
+val MonoErrorContainerDark = Color(0xFF2C1215)
+val MonoOnErrorContainerDark = Color(0xFFFEE2E2)
 
-val MonoBackgroundDark = Color(0xFF131314)
-val MonoSurfaceDark = Color(0xFF1E1F20)
-val MonoSurfaceVariantDark = Color(0xFF242528)
-val MonoOnSurfaceDark = Color(0xFFF1F3F4)
-val MonoOnBackgroundDark = Color(0xFFF1F3F4)
-val MonoOnSurfaceVariantDark = Color(0xFF9AA0A6)
+val MonoOnSurfaceDark = Color(0xFFF4F4F5)
+val MonoOnBackgroundDark = Color(0xFFF4F4F5)
+val MonoOnSurfaceVariantDark = Color(0xFF9E9EA8)
 
-val MonoOutlineDark = Color(0xFF444746)
-val MonoOutlineVariantDark = Color(0xFF2E3033)
+val MonoOutlineDark = Color(0xFF3F3F46)
+val MonoInverseSurfaceDark = Color(0xFFF4F4F5)
 
-val MonoSurfaceContainerLowestDark = Color(0xFF131314)
-val MonoSurfaceContainerLowDark = Color(0xFF1A1B1E)
-val MonoSurfaceContainerDark = Color(0xFF1E1F20)
-val MonoSurfaceContainerHighDark = Color(0xFF282A2C)
-val MonoSurfaceContainerHighestDark = Color(0xFF333538)
-val MonoInverseSurfaceDark = Color(0xFFF1F3F4)
+// 1) Pure Black AMOLED Surfaces (#000000 canvas, subtle neutral carbon steps)
+val MonoBackgroundAmoledDark = Color(0xFF000000)
+val MonoSurfaceAmoledDark = Color(0xFF0B0B0C)
+val MonoSurfaceVariantAmoledDark = Color(0xFF1A1A1D)
+val MonoOutlineVariantAmoledDark = Color(0xFF222226)
+val MonoSurfaceContainerLowestAmoledDark = Color(0xFF000000)
+val MonoSurfaceContainerLowAmoledDark = Color(0xFF0B0B0C)
+val MonoSurfaceContainerAmoledDark = Color(0xFF121214)
+val MonoSurfaceContainerHighAmoledDark = Color(0xFF1A1A1D)
+val MonoSurfaceContainerHighestAmoledDark = Color(0xFF232327)
 
-// Window background (splash) matching Google Material 3 dark canvas
-val WindowSplashBackground = Color(0xFF131314)
+// 2) Non-AMOLED Darker Black Surfaces (#080809 darker black, no LCD washout)
+val MonoBackgroundDark = Color(0xFF080809)
+val MonoSurfaceDark = Color(0xFF101012)
+val MonoSurfaceVariantDark = Color(0xFF1D1D20)
+val MonoOutlineVariantDark = Color(0xFF252529)
+val MonoSurfaceContainerLowestDark = Color(0xFF050506)
+val MonoSurfaceContainerLowDark = Color(0xFF101012)
+val MonoSurfaceContainerDark = Color(0xFF161619)
+val MonoSurfaceContainerHighDark = Color(0xFF1E1E22)
+val MonoSurfaceContainerHighestDark = Color(0xFF26262B)
 
-// Chart & Category Accents (Max 15° hue-shift harmonize)
-val ChartBlue = Color(0xFF4F86F7)
-val ChartViolet = Color(0xFF9B5DE5)
-val ChartTeal = Color(0xFF00BFA6)
-val ChartAmber = Color(0xFFF4A62A)
-val ChartRose = Color(0xFFF2617A)
-val ChartSlate = Color(0xFF8A93A6)
+// Window background (splash) pure black
+val WindowSplashBackground = Color(0xFF000000)
+
+// Monochrome Chart & Category Accents
+val ChartBlue = Color(0xFFE4E4E7)
+val ChartViolet = Color(0xFFD4D4D8)
+val ChartTeal = Color(0xFFFFFFFF)
+val ChartAmber = Color(0xFFA1A1AA)
+val ChartRose = Color(0xFF71717A)
+val ChartSlate = Color(0xFF52525B)
 
 object ChartPalette {
     val Blue = ChartBlue
@@ -92,44 +108,44 @@ object ChartPalette {
     val Slate = ChartSlate
 }
 
-// Semantic Status Colors & Containers (Unified across Dashboard, VPN, GPS, Diagnostics)
-val StatusConnected = Color(0xFF22C55E)
-val StatusActiveGreen = Color(0xFF22C55E)
-val StatusActiveContainer = Color(0xFF102A1A)
-val StatusWorking = Color(0xFFF59E0B)
-val StatusWarningAmber = Color(0xFFF59E0B)
-val StatusWarningContainer = Color(0xFF2B200E)
-val StatusOffline = Color(0xFFEF4444)
-val StatusErrorRed = Color(0xFFEF4444)
-val StatusErrorContainer = Color(0xFF2F1414)
-val StatusInfoBlue = Color(0xFF38BDF8)
-val StatusInfoContainer = Color(0xFF0F2533)
+// Semantic Status Colors & Containers (Used strictly for status indicators/dots/badges)
+val StatusConnected = Color(0xFF34D399)
+val StatusActiveGreen = Color(0xFF34D399)
+val StatusActiveContainer = Color(0xFF0F241B)
+val StatusWorking = Color(0xFFFBBF24)
+val StatusWarningAmber = Color(0xFFFBBF24)
+val StatusWarningContainer = Color(0xFF281E0B)
+val StatusOffline = Color(0xFFF87171)
+val StatusErrorRed = Color(0xFFF87171)
+val StatusErrorContainer = Color(0xFF2C1215)
+val StatusInfoBlue = Color(0xFFD4D4D8)
+val StatusInfoContainer = Color(0xFF1B1B1E)
 
 // Alpha Tokens
 object AlphaTokens {
-    const val ICON_BLOB_BG = 0.12f
-    const val HERO_SECONDARY_TEXT = 0.80f
-    const val OUTLINE_BORDER = 0.50f
+    const val ICON_BLOB_BG = 0.14f
+    const val HERO_SECONDARY_TEXT = 0.86f
+    const val OUTLINE_BORDER = 0.45f
     const val DISABLED_ICON = 0.38f
     const val GRID_BADGE = 0.60f
 }
 
 // Backward Compatibility Aliases for Existing App Screens
 val ProEmeraldPrimary = MonoPrimaryLight
-val ProEmeraldDark = Color(0xFF1A1B1E)
+val ProEmeraldDark = MonoSurfaceContainerLowAmoledDark
 val ProEmeraldLight = MonoPrimaryDark
-val ProEmeraldContainer = MonoSecondaryContainerLight
-val ProEmeraldContainerDark = MonoSecondaryContainerDark
+val ProEmeraldContainer = MonoPrimaryContainerLight
+val ProEmeraldContainerDark = MonoPrimaryContainerDark
 
 val ProIndigoSecondary = MonoSecondaryLight
 val ProIndigoContainer = MonoSecondaryContainerLight
 val ProIndigoDark = MonoSecondaryDark
 val ProIndigoContainerDark = MonoSecondaryContainerDark
 
-val ProAmberTertiary = ChartAmber
+val ProAmberTertiary = StatusWarningAmber
 val ProAmberContainer = Color(0xFFFEF3C7)
-val ProAmberDark = ChartAmber
-val ProAmberContainerDark = Color(0xFF3D2808)
+val ProAmberDark = StatusWarningAmber
+val ProAmberContainerDark = StatusWarningContainer
 
 val ProCoralError = MonoErrorLight
 val ProCoralContainer = MonoErrorContainerLight
@@ -137,7 +153,7 @@ val ProCoralDark = MonoErrorDark
 val ProCoralContainerDark = MonoErrorContainerDark
 
 val ProVioletAccent = ChartViolet
-val ProVioletContainer = Color(0xFFEDE9FE)
+val ProVioletContainer = Color(0xFFECECEF)
 val ProCyanAccent = ChartTeal
 
 val ProBackgroundLight = MonoBackgroundLight
@@ -148,13 +164,13 @@ val ProSurfaceHighLight = MonoSurfaceContainerHighLight
 val ProOutlineLight = MonoOutlineLight
 val ProOutlineSubtleLight = MonoOutlineVariantLight
 
-val ProBackgroundDark = MonoBackgroundDark
-val ProSurfaceDark = MonoSurfaceDark
-val ProSurfaceLowDark = MonoSurfaceContainerLowDark
-val ProSurfaceContainerDark = MonoSurfaceContainerDark
-val ProSurfaceHighDark = MonoSurfaceContainerHighDark
+val ProBackgroundDark = MonoBackgroundAmoledDark
+val ProSurfaceDark = MonoSurfaceAmoledDark
+val ProSurfaceLowDark = MonoSurfaceContainerLowAmoledDark
+val ProSurfaceContainerDark = MonoSurfaceContainerAmoledDark
+val ProSurfaceHighDark = MonoSurfaceContainerHighAmoledDark
 val ProOutlineDark = MonoOutlineDark
-val ProOutlineSubtleDark = MonoOutlineVariantDark
+val ProOutlineSubtleDark = MonoOutlineVariantAmoledDark
 
 val ProInkPrimary = MonoOnSurfaceLight
 val ProInkSecondary = MonoOnSurfaceVariantLight
@@ -163,7 +179,7 @@ val ProInkTertiary = MonoOutlineLight
 val ClaySecondary = MonoErrorLight
 val ClaySoft = MonoErrorContainerLight
 val LavenderAccent = ChartViolet
-val LavenderSoft = Color(0xFFEDE9FE)
+val LavenderSoft = Color(0xFFECECEF)
 
-val TerminalBlack = Color(0xFF131314)
-val TerminalGreen = Color(0xFF4CAF50)
+val TerminalBlack = Color(0xFF000000)
+val TerminalGreen = Color(0xFF34D399)

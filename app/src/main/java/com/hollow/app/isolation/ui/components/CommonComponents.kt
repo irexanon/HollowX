@@ -2,7 +2,6 @@ package com.hollow.app.isolation.ui.components
 
 import android.graphics.drawable.Drawable
 import android.util.LruCache
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,10 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,30 +39,23 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +69,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -90,6 +82,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hollow.app.isolation.model.AuditAction
 import com.hollow.app.isolation.model.HollowIconTheme
 import com.hollow.app.ui.theme.ClaySecondary
@@ -102,10 +97,7 @@ import com.hollow.app.ui.theme.StatusWarningAmber
 import com.hollow.app.ui.theme.StatusWarningContainer
 
 /**
- * Unified Google Material 3 Top Screen Header used across all secondary screens:
- * - Guaranteed 48dp touch target on the back button
- * - Consistent 19sp Bold title + 12sp subtitle
- * - Optional inline title badge & trailing actions
+ * Compact, overlap-free HFW-style Top Screen Header used across secondary screens.
  */
 @Composable
 fun HollowScreenHeader(
@@ -124,7 +116,7 @@ fun HollowScreenHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .padding(vertical = 2.dp)
     ) {
         Row(
@@ -132,32 +124,39 @@ fun HollowScreenHeader(
             modifier = Modifier.weight(1f)
         ) {
             if (onBack != null) {
-                FilledTonalIconButton(
-                    onClick = onBack,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = scheme.surfaceContainer,
-                        contentColor = scheme.onSurface
-                    ),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .m3eSpringPress(pressedScale = 0.92f)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { onBack() }
                         .testTag(backTestTag)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        modifier = Modifier.size(19.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = scheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = scheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -197,8 +196,8 @@ fun HollowSectionLabel(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(top = 6.dp, start = 4.dp, bottom = 2.dp)
     )
 }
@@ -294,21 +293,21 @@ fun HollowDynamicEmblem(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(scheme.onBackground)
+            .background(scheme.primaryContainer)
     ) {
         Canvas(
             modifier = Modifier
-                .size(size * 0.5f)
+                .size(size * 0.54f)
                 .graphicsLayer { rotationZ = rotation }
         ) {
-            val strokePx = 1.5.dp.toPx()
+            val strokePx = 1.6.dp.toPx()
             val radius = (this.size.minDimension - strokePx) / 2f
             val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
                 intervals = floatArrayOf(3.2.dp.toPx(), 2.4.dp.toPx()),
                 phase = 0f
             )
             drawCircle(
-                color = scheme.background,
+                color = scheme.primary,
                 radius = radius,
                 style = Stroke(width = strokePx, pathEffect = dashEffect, cap = StrokeCap.Round)
             )
@@ -504,6 +503,7 @@ fun LsposedStatusBanner(
     modifier: Modifier = Modifier
 ) {
     val isFullyActive = isLsposedActive && isRootActive
+    val isPartial = !isChecking && !isFullyActive && (isLsposedActive || isRootActive)
     val isResumed = rememberIsResumed()
 
     val wavePhase: Float
@@ -514,7 +514,7 @@ fun LsposedStatusBanner(
             initialValue = 0f,
             targetValue = (2f * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3200, easing = LinearEasing),
+                animation = tween(durationMillis = 3600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "dot_wave_phase"
@@ -523,7 +523,7 @@ fun LsposedStatusBanner(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6000, easing = LinearEasing),
+                animation = tween(durationMillis = 7000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "ring_spin_deg"
@@ -537,17 +537,14 @@ fun LsposedStatusBanner(
 
     val scheme = MaterialTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
-    val cardBgColor = scheme.surface
 
-    val (headline, subline) = when {
-        isChecking -> Pair("Your Privacy", "Checking Root & LSPosed")
-        isFullyActive -> Pair("Your Privacy", "Protection Engine Active")
-        isRootActive && !isLsposedActive -> Pair("LSPosed Inactive", "Enable HollowX module")
-        !isRootActive && isLsposedActive -> Pair("Root Inactive", "Grant root permission")
-        else -> Pair("Engine Inactive", "Root & LSPosed required")
+    val subline = when {
+        isChecking -> "Checking Root & LSPosed engine..."
+        isFullyActive -> "Protection Engine Active • All shields ready"
+        isRootActive && !isLsposedActive -> "LSPosed Inactive • Enable HollowX module"
+        !isRootActive && isLsposedActive -> "Root Inactive • Grant superuser access"
+        else -> "Engine Inactive • Root & LSPosed required"
     }
-
-    val isPartial = !isChecking && !isFullyActive && (isLsposedActive || isRootActive)
 
     val pillText = when {
         isChecking -> "Checking"
@@ -555,83 +552,84 @@ fun LsposedStatusBanner(
         isPartial -> "Partial"
         else -> "Inactive"
     }
-    val targetPillBgColor = when {
+    val pillBgTarget = when {
         isChecking -> scheme.surfaceContainerHigh
-        isFullyActive -> if (isDark) StatusActiveContainer else StatusActiveGreen.copy(alpha = 0.14f)
-        isPartial -> if (isDark) StatusWarningContainer else StatusWarningAmber.copy(alpha = 0.14f)
-        else -> if (isDark) StatusErrorContainer else StatusErrorRed.copy(alpha = 0.14f)
+        isFullyActive -> StatusActiveContainer
+        isPartial -> StatusWarningContainer
+        else -> StatusErrorContainer
     }
-    val targetPillTextColor = when {
+    val pillTextTarget = when {
         isChecking -> scheme.onSurfaceVariant
         isFullyActive -> StatusActiveGreen
         isPartial -> StatusWarningAmber
         else -> StatusErrorRed
     }
-    val pillBgColor by animateColorAsState(
-        targetValue = targetPillBgColor,
-        animationSpec = tween(240),
-        label = "banner_pill_bg"
-    )
-    val pillTextColor by animateColorAsState(
-        targetValue = targetPillTextColor,
-        animationSpec = tween(240),
-        label = "banner_pill_fg"
-    )
+    val cardAccentBase = when {
+        isChecking -> scheme.surfaceContainerHigh
+        isFullyActive -> scheme.surfaceContainer
+        isPartial -> StatusWarningContainer
+        else -> StatusErrorContainer
+    }
+
+    val animAccentBase by animateColorAsState(cardAccentBase, tween(320), label = "hero_base")
+    val pillBgColor by animateColorAsState(pillBgTarget, tween(320), label = "hero_pill_bg")
+    val pillTextColor by animateColorAsState(pillTextTarget, tween(320), label = "hero_pill_fg")
+    val cardBgColor = if (isDark) lerp(animAccentBase, scheme.surfaceContainerLow, 0.55f) else animAccentBase
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(
+            0.5.dp,
+            if (isFullyActive || isChecking) scheme.outlineVariant else pillTextColor.copy(alpha = 0.28f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
             .m3eSpringPress(pressedScale = 0.985f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable { onToggle() }
             .testTag("lsposed_status_banner")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 96.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             // Subtle diagonal dot matrix on right side
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width
                 val h = size.height
 
                 val darkPanelPath = Path().apply {
-                    moveTo(w * 0.60f, 0f)
+                    moveTo(w * 0.62f, 0f)
                     lineTo(w, 0f)
                     lineTo(w, h)
-                    lineTo(w * 0.48f, h)
+                    lineTo(w * 0.50f, h)
                     close()
                 }
                 drawPath(
                     path = darkPanelPath,
-                    color = scheme.surfaceContainerLow
+                    color = pillTextColor.copy(alpha = 0.05f)
                 )
 
                 drawLine(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            scheme.onSurface.copy(alpha = 0.02f),
-                            scheme.onSurface.copy(alpha = 0.07f),
-                            scheme.onSurface.copy(alpha = 0.02f)
+                            pillTextColor.copy(alpha = 0.02f),
+                            pillTextColor.copy(alpha = 0.14f),
+                            pillTextColor.copy(alpha = 0.02f)
                         ),
-                        start = Offset(w * 0.60f, 0f),
-                        end = Offset(w * 0.48f, h)
+                        start = Offset(w * 0.62f, 0f),
+                        end = Offset(w * 0.50f, h)
                     ),
-                    start = Offset(w * 0.60f, 0f),
-                    end = Offset(w * 0.48f, h),
+                    start = Offset(w * 0.62f, 0f),
+                    end = Offset(w * 0.50f, h),
                     strokeWidth = 1.dp.toPx()
                 )
 
                 val spacing = 10.dp.toPx()
-                val baseDotRadius = 1.15.dp.toPx()
-                val startX = w * 0.50f
-                val emblemCenterX = w * 0.80f
-                val emblemCenterY = h * 0.45f
-                val maxDist = w * 0.32f
+                val baseDotRadius = 1.1.dp.toPx()
+                val startX = w * 0.52f
+                val emblemCenterX = w * 0.84f
+                val emblemCenterY = h * 0.48f
+                val maxDist = w * 0.30f
 
                 var x = startX
                 var col = 0
@@ -639,18 +637,18 @@ fun LsposedStatusBanner(
                     var y = 8.dp.toPx()
                     var row = 0
                     while (y < h - 8.dp.toPx()) {
-                        val diagBoundaryX = w * 0.60f - (y / h) * (w * 0.12f)
+                        val diagBoundaryX = w * 0.62f - (y / h) * (w * 0.12f)
                         if (x >= diagBoundaryX) {
                             val dx = x - emblemCenterX
                             val dy = y - emblemCenterY
                             val dist = kotlin.math.sqrt(dx * dx + dy * dy)
                             val radialFactor = (1f - (dist / maxDist).coerceIn(0f, 1f))
                             val pulse = (kotlin.math.sin(wavePhase - dist * 0.045f + (col + row) * 0.35f) + 1f) * 0.5f
-                            val dotAlpha = (0.06f + radialFactor * 0.22f * (0.45f + 0.55f * pulse)).coerceIn(0.05f, 0.34f)
+                            val dotAlpha = (0.06f + radialFactor * 0.24f * (0.45f + 0.55f * pulse)).coerceIn(0.05f, 0.36f)
                             val radiusScale = 0.85f + 0.3f * pulse
 
                             drawCircle(
-                                color = scheme.onSurface.copy(alpha = dotAlpha),
+                                color = pillTextColor.copy(alpha = dotAlpha),
                                 radius = baseDotRadius * radiusScale,
                                 center = Offset(x, y)
                             )
@@ -673,43 +671,34 @@ fun LsposedStatusBanner(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    AnimatedContent(
-                        targetState = headline to subline,
-                        transitionSpec = {
-                            fadeIn(tween(220)).togetherWith(fadeOut(tween(150)))
-                        },
-                        label = "banner_copy"
-                    ) { (head, sub) ->
-                        Column {
-                            Text(
-                                text = head,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Your Privacy, Your Rules",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = subline,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         color = pillBgColor,
-                        shape = RoundedCornerShape(50)
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(0.5.dp, pillTextColor.copy(alpha = 0.35f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         ) {
                             if (isChecking) {
                                 M3eLoadingIndicator(
-                                    size = 12.dp,
+                                    size = 11.dp,
                                     color = pillTextColor
                                 )
                             } else {
@@ -721,20 +710,11 @@ fun LsposedStatusBanner(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            AnimatedContent(
-                                targetState = pillText,
-                                transitionSpec = {
-                                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f))
-                                        .togetherWith(fadeOut(tween(120)))
-                                },
-                                label = "banner_pill_text"
-                            ) { label ->
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = pillTextColor
-                                )
-                            }
+                            Text(
+                                text = pillText,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = pillTextColor
+                            )
                         }
                     }
                 }
@@ -742,22 +722,22 @@ fun LsposedStatusBanner(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Box(
-                    modifier = Modifier.size(54.dp),
+                    modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(46.dp)
                             .graphicsLayer { rotationZ = ringRotation }
                     ) {
-                        val strokePx = 1.4.dp.toPx()
+                        val strokePx = 1.5.dp.toPx()
                         val radius = (this.size.minDimension - strokePx) / 2f
                         val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                            intervals = floatArrayOf(4.5.dp.toPx(), 3.5.dp.toPx()),
+                            intervals = floatArrayOf(4.2.dp.toPx(), 3.2.dp.toPx()),
                             phase = 0f
                         )
                         drawCircle(
-                            color = scheme.onSurface.copy(alpha = 0.25f),
+                            color = pillTextColor.copy(alpha = 0.45f),
                             radius = radius,
                             style = Stroke(width = strokePx, pathEffect = dashEffect, cap = StrokeCap.Round)
                         )
@@ -765,15 +745,15 @@ fun LsposedStatusBanner(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(scheme.surfaceContainerHigh)
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillBgColor)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
-                            tint = scheme.onSurface,
-                            modifier = Modifier.size(19.dp)
+                            tint = pillTextColor,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

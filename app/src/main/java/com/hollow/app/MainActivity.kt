@@ -390,8 +390,6 @@ fun MainAppContainer(
                                         NavDestination.SETTINGS -> SettingsScreen(
                                             viewModel = viewModel,
                                             onBack = { currentScreen = NavDestination.DASHBOARD },
-                                            onOpenDiagnostics = { currentScreen = NavDestination.MOUNTS },
-                                            onOpenGettingStarted = { currentScreen = NavDestination.GETTING_STARTED },
                                             onOpenAbout = { currentScreen = NavDestination.ABOUT }
                                         )
                                         NavDestination.GETTING_STARTED -> GettingStartedScreen(

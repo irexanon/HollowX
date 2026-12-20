@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +69,7 @@ import com.hollow.app.isolation.model.IsolationRuleManager
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.ui.components.HollowScreenHeader
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.ui.theme.groupedRowShape
 
@@ -150,7 +154,7 @@ fun DeviceSpooferScreen(
                     Button(
                         onClick = { showAllAppsMode = true },
                         shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("btn_add_spoof_app")
@@ -160,9 +164,9 @@ fun DeviceSpooferScreen(
                             contentDescription = "Add Apps",
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Add Apps",
+                            text = "Add",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -322,7 +326,9 @@ fun DeviceSpooferScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
@@ -334,6 +340,7 @@ fun DeviceSpooferScreen(
                             isTop = index == 0,
                             isBottom = index == displayedApps.lastIndex
                         ),
+                        modifier = Modifier.staggerIn(index, listState),
                         onConfigure = { editingAppKey = appInfo.instanceKey },
                         onToggleSpoof = { enabled ->
                             if (enabled) {
@@ -373,10 +380,12 @@ fun DeviceSpooferScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpoofedAppCard(
     appInfo: InstalledAppInfo,
     shape: Shape,
+    modifier: Modifier = Modifier,
     onConfigure: () -> Unit,
     onToggleSpoof: (Boolean) -> Unit
 ) {
@@ -389,16 +398,16 @@ private fun SpoofedAppCard(
     val subtitleText = if (isSpoofed) {
         "$displayBrand $displayModel • Virtual Identity"
     } else {
-        "Real Device Identity • Tap to protect"
+        "Real Identity • Tap to protect"
     }
 
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (isSpoofed) scheme.surfaceContainerHigh else scheme.surface
+            containerColor = if (isSpoofed) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
         ),
         shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable { onConfigure() }
@@ -409,7 +418,7 @@ private fun SpoofedAppCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -426,14 +435,14 @@ private fun SpoofedAppCard(
                         bitmap = iconBitmap,
                         contentDescription = appInfo.appName,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
                     )
                 } else {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(scheme.primaryContainer)
                     ) {
@@ -441,11 +450,11 @@ private fun SpoofedAppCard(
                             imageVector = Icons.Default.PhoneAndroid,
                             contentDescription = null,
                             tint = scheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -453,7 +462,7 @@ private fun SpoofedAppCard(
                     ) {
                         Text(
                             text = appInfo.appName,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.titleSmall,
                             color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -487,33 +496,35 @@ private fun SpoofedAppCard(
                     )
                     if (isSpoofed) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(scheme.primary.copy(alpha = 0.12f))
+                                    .background(scheme.primary.copy(alpha = 0.14f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = displayModel,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.primary
+                                    color = scheme.primary,
+                                    maxLines = 1
                                 )
                             }
                             if (appInfo.hideRootAndXposed) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(scheme.secondary.copy(alpha = 0.12f))
+                                        .background(scheme.secondary.copy(alpha = 0.14f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = "Root Cloak",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = scheme.secondary
+                                        color = scheme.secondary,
+                                        maxLines = 1
                                     )
                                 }
                             }

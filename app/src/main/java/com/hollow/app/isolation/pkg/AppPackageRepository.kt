@@ -20,6 +20,7 @@ import com.hollow.app.isolation.mount.MountManager
 import com.hollow.app.isolation.mount.SecondaryProfileDiscovery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 data class InstalledAppInfo(
     val packageName: String,
@@ -134,6 +135,70 @@ class AppPackageRepository(private val context: Context) {
 
     private val packageManager: PackageManager = context.packageManager
 
+    private data class CachedPkgMeta(
+        val appName: String,
+        val isSystem: Boolean,
+        val targetSdk: Int,
+        val icon: Drawable?
+    )
+
+    private val pkgMetaCache = ConcurrentHashMap<String, CachedPkgMeta>()
+
+    private fun resolvePkgMetaQuick(pkg: String, fallbackName: String): CachedPkgMeta {
+        pkgMetaCache[pkg]?.let { return it }
+        val resolved = try {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            val label = try {
+                packageManager.getApplicationLabel(ai).toString().ifBlank { fallbackName }
+            } catch (_: Exception) {
+                fallbackName
+            }
+            val icon = try {
+                packageManager.getApplicationIcon(ai)
+            } catch (_: Exception) {
+                ContextCompat.getDrawable(context, android.R.drawable.sym_def_app_icon)
+            }
+            val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            CachedPkgMeta(
+                appName = label,
+                isSystem = isSys,
+                targetSdk = ai.targetSdkVersion,
+                icon = icon
+            )
+        } catch (_: Exception) {
+            CachedPkgMeta(
+                appName = fallbackName.ifBlank { pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() } },
+                isSystem = false,
+                targetSdk = 35,
+                icon = ContextCompat.getDrawable(context, android.R.drawable.sym_def_app_icon)
+            )
+        }
+        pkgMetaCache[pkg] = resolved
+        return resolved
+    }
+
+    fun buildAppInfoFromConfig(
+        cfg: AppIsolationConfig,
+        defaultHideScopesMask: Int = HideScope.DEFAULT_HIDDEN_MASK
+    ): InstalledAppInfo {
+        val meta = resolvePkgMetaQuick(cfg.packageName, cfg.appName)
+        val effectiveMask = if (cfg.hideScopeCustomized) cfg.hideScopesMask else defaultHideScopesMask
+        val isClone = cfg.userId >= 900
+        val isWork = cfg.userId in 10..899
+        return buildInstalledAppInfo(
+            pkg = cfg.packageName,
+            appName = cfg.appName.ifBlank { meta.appName },
+            isSystem = meta.isSystem,
+            targetSdk = meta.targetSdk,
+            icon = meta.icon,
+            config = cfg.copy(hideScopesMask = effectiveMask),
+            isWorkProfileApp = isWork,
+            isClonedApp = isClone,
+            isPrivateSpaceApp = false,
+            userId = cfg.userId
+        )
+    }
+
     private fun buildInstalledAppInfo(
         pkg: String,
         appName: String,
@@ -238,6 +303,76 @@ class AppPackageRepository(private val context: Context) {
             spoofWifiLinkSpeed = config?.spoofWifiLinkSpeed ?: 866,
             spoofNetworkCountryIso = config?.spoofNetworkCountryIso ?: "us",
             spoofNetworkOperatorNumeric = config?.spoofNetworkOperatorNumeric ?: "310260"
+        )
+    }
+
+    /**
+     * Fast non-blocking phase-1 scan for launcher & downloaded user apps + configured entries.
+     * Avoids slow 400+ system package enumeration and avoids spawning root `su`.
+     */
+    suspend fun getInstalledAppsFast(
+        configs: List<AppIsolationConfig>,
+        defaultHideScopesMask: Int = HideScope.DEFAULT_HIDDEN_MASK
+    ): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
+        val configMap = configs.associateBy {
+            it.instanceKey.ifBlank { IsolationRuleManager.instanceKey(it.packageName, it.userId) }
+        }
+        val resultMap = mutableMapOf<String, InstalledAppInfo>()
+
+        try {
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolveInfos = packageManager.queryIntentActivities(mainIntent, 0)
+            for (resolveInfo in resolveInfos) {
+                val appInfo = resolveInfo.activityInfo?.applicationInfo ?: continue
+                val pkg = appInfo.packageName
+                if (pkg == context.packageName) continue
+
+                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val isBrowser = pkg == "com.android.chrome" || pkg.contains("browser") || pkg.contains("webview")
+                if (isSystem && !isBrowser) continue
+
+                val appName = try {
+                    packageManager.getApplicationLabel(appInfo).toString()
+                } catch (_: Exception) {
+                    pkg
+                }
+
+                val icon = pkgMetaCache[pkg]?.icon ?: try {
+                    packageManager.getApplicationIcon(appInfo)
+                } catch (_: Exception) {
+                    ContextCompat.getDrawable(context, android.R.drawable.sym_def_app_icon)
+                }
+                pkgMetaCache[pkg] = CachedPkgMeta(appName, isSystem, appInfo.targetSdkVersion, icon)
+
+                resultMap["main_$pkg"] = buildInstalledAppInfo(
+                    pkg = pkg,
+                    appName = appName,
+                    isSystem = isSystem,
+                    targetSdk = appInfo.targetSdkVersion,
+                    icon = icon,
+                    config = configMap[IsolationRuleManager.instanceKey(pkg, 0)],
+                    isWorkProfileApp = false,
+                    isClonedApp = false,
+                    userId = 0
+                )
+            }
+        } catch (_: Exception) {}
+
+        configs.forEach { cfg ->
+            val instKey = cfg.instanceKey.ifBlank { IsolationRuleManager.instanceKey(cfg.packageName, cfg.userId) }
+            val alreadyPresent = resultMap.values.any { it.instanceKey == instKey }
+            if (!alreadyPresent) {
+                resultMap["cfg_$instKey"] = buildAppInfoFromConfig(cfg, defaultHideScopesMask)
+            }
+        }
+
+        resultMap.values.sortedWith(
+            compareByDescending<InstalledAppInfo> {
+                it.isHiddenOrDisguised || it.hideFromPlayStore || it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled
+            }.thenByDescending { it.isWorkProfileApp || it.isClonedApp || it.isPrivateSpaceApp }
+                .thenBy { it.appName.lowercase() }
         )
     }
 
@@ -549,7 +684,7 @@ class AppPackageRepository(private val context: Context) {
 
         resultMap.values.sortedWith(
             compareByDescending<InstalledAppInfo> {
-                it.isHiddenOrDisguised || it.isIdentitySpoofed || it.vpnProxyEnabled
+                it.isHiddenOrDisguised || it.hideFromPlayStore || it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled
             }.thenByDescending { it.isWorkProfileApp || it.isClonedApp || it.isPrivateSpaceApp }
                 .thenBy { it.appName.lowercase() }
         )

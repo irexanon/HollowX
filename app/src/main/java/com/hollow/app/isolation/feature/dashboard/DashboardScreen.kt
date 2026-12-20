@@ -1,7 +1,14 @@
 package com.hollow.app.isolation.feature.dashboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,43 +20,41 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,28 +63,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hollow.app.isolation.ui.components.AuditActionBadge
 import com.hollow.app.isolation.ui.components.HollowSectionLabel
 import com.hollow.app.isolation.ui.components.LsposedStatusBanner
-import com.hollow.app.isolation.ui.components.m3eSpringPress
+import com.hollow.app.isolation.ui.navigation.pressScale
+import com.hollow.app.isolation.ui.navigation.rememberCountUp
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.isolation.util.friendlyPathSummary
 import com.hollow.app.ui.theme.StatusActiveContainer
@@ -88,14 +88,6 @@ import com.hollow.app.ui.theme.StatusErrorContainer
 import com.hollow.app.ui.theme.StatusErrorRed
 import com.hollow.app.ui.theme.StatusWarningAmber
 import com.hollow.app.ui.theme.StatusWarningContainer
-
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 @Composable
@@ -109,7 +101,7 @@ fun DashboardScreen(
     onNavigateToVpnProxy: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.background.luminance() < 0.5f
+    val listState = rememberLazyListState()
     val isLsposedActive by viewModel.isLsposedActive.collectAsState()
     val isRootActive by viewModel.isRootActive.collectAsState()
     val isCheckingDiagnostics by viewModel.isCheckingDiagnostics.collectAsState()
@@ -126,11 +118,10 @@ fun DashboardScreen(
     val activeServer = settings.activeServer
     val isVpnOn = settings.vpnTunnelEnabled && activeServer != null
     val routedAppsCount = remember(allApps) { allApps.count { it.vpnProxyEnabled } }
-    val bentoCardMinHeight = if (LocalDensity.current.fontScale > 1.35f) 132.dp else 108.dp
 
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
 
-    // Live Detection 1: Immediately re-check Root & LSPosed whenever the user returns to the app (ON_RESUME)
+    // Immediately re-check Root & LSPosed whenever returning to foreground
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -144,7 +135,6 @@ fun DashboardScreen(
         }
     }
 
-    // Live Detection 2: Periodic background heartbeat every 20 seconds only while RESUMED
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -155,11 +145,12 @@ fun DashboardScreen(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 14.dp)
             .testTag("dashboard_screen"),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "lsposed_banner") {
@@ -168,79 +159,80 @@ fun DashboardScreen(
                 isRootActive = isRootActive,
                 isChecking = isCheckingDiagnostics,
                 onToggle = { showDiagnosticsSheet = true },
-                onRefresh = { viewModel.refreshDiagnostics() }
+                onRefresh = { viewModel.refreshDiagnostics() },
+                modifier = Modifier.staggerIn(0, listState)
             )
         }
 
         // Section Label: Modules
         item(key = "section_core_modules") {
-            HollowSectionLabel(text = "Modules")
+            HollowSectionLabel(
+                text = "Modules",
+                modifier = Modifier.staggerIn(1, listState)
+            )
         }
 
-        // Bento Row 1: Hide App & Identity
+        // Compact HFW 2x2 Bento Row 1: Hide App & Identity
         item(key = "bento_row_1") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggerIn(2, listState)
             ) {
                 BentoModuleTile(
                     title = "Hide App",
-                    subtitle = if (hiddenOrDisguisedCount == 0) {
-                        "Launcher & SystemUI stealth"
-                    } else {
-                        "$hiddenOrDisguisedCount app${if (hiddenOrDisguisedCount == 1) "" else "s"} disguised"
-                    },
-                    badgeText = "$hiddenOrDisguisedCount",
+                    metricValue = hiddenOrDisguisedCount,
+                    metricFallback = null,
+                    subtitle = if (hiddenOrDisguisedCount == 0) "Launcher stealth" else "Apps disguised",
+                    accentColor = scheme.primary,
                     icon = Icons.Default.VisibilityOff,
                     onClick = onNavigateToAppHider,
                     testTag = "card_hide_disguise_apps",
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = bentoCardMinHeight)
+                    delayMillis = 40L,
+                    modifier = Modifier.weight(1f)
                 )
 
                 BentoModuleTile(
                     title = "Identity",
-                    subtitle = if (identitySpoofedCount == 0) {
-                        "IMEI, Android ID & Build spoof"
-                    } else {
-                        "$identitySpoofedCount app${if (identitySpoofedCount == 1) "" else "s"} isolated"
-                    },
-                    badgeText = "$identitySpoofedCount",
+                    metricValue = identitySpoofedCount,
+                    metricFallback = null,
+                    subtitle = if (identitySpoofedCount == 0) "Hardware spoof" else "Apps isolated",
+                    accentColor = scheme.secondary,
                     icon = Icons.Default.Fingerprint,
                     onClick = onNavigateToDeviceSpoofer,
                     testTag = "card_device_spoofer",
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = bentoCardMinHeight)
+                    delayMillis = 90L,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Bento Row 2: Virtual GPS & VPN/Proxy Core
+        // Compact HFW 2x2 Bento Row 2: Virtual GPS & VPN/Proxy
         item(key = "bento_row_2") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggerIn(3, listState)
             ) {
                 BentoModuleTile(
-                    title = "GPS",
-                    subtitle = if (locationSpoofedCount == 0) {
-                        "Mock coordinates & teleport"
-                    } else {
-                        "$locationSpoofedCount app${if (locationSpoofedCount == 1) "" else "s"} teleported"
-                    },
-                    badgeText = "$locationSpoofedCount",
+                    title = "Virtual GPS",
+                    metricValue = locationSpoofedCount,
+                    metricFallback = null,
+                    subtitle = if (locationSpoofedCount == 0) "Mock location" else "Apps teleported",
+                    accentColor = scheme.secondary,
                     icon = Icons.Default.GpsFixed,
                     onClick = onNavigateToGpsSpoofer,
                     testTag = "card_gps_spoofer",
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = bentoCardMinHeight)
+                    delayMillis = 140L,
+                    modifier = Modifier.weight(1f)
                 )
 
                 BentoModuleTile(
                     title = "VPN & Proxy",
+                    metricValue = if (isVpnOn) routedAppsCount else 0,
+                    metricFallback = if (isVpnOn) "ON" else "OFF",
                     subtitle = when {
                         isVpnOn && activeServer != null && settings.connectWholeDevice ->
                             "[${activeServer.countryCode}] Whole Device"
@@ -251,37 +243,37 @@ fun DashboardScreen(
                         else ->
                             "Import VLESS / VMess"
                     },
-                    badgeText = if (isVpnOn) "ON" else "OFF",
-                    badgeAccentColor = if (isVpnOn) StatusActiveGreen else null,
-                    badgeContainerColor = if (isVpnOn) {
-                        if (isDark) StatusActiveContainer else StatusActiveGreen.copy(alpha = 0.14f)
-                    } else null,
+                    accentColor = if (isVpnOn) StatusActiveGreen else scheme.primary,
                     icon = Icons.Default.Public,
                     onClick = onNavigateToVpnProxy,
                     testTag = "dashboard_vpn_card",
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = bentoCardMinHeight)
+                    delayMillis = 190L,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Section Label: Logs
+        // Section Label: Activity
         item(key = "section_audit_logs") {
-            HollowSectionLabel(text = "Activity")
+            HollowSectionLabel(
+                text = "Activity",
+                modifier = Modifier.staggerIn(4, listState)
+            )
         }
 
         // Compact Logs Action Card
         item(key = "card_activity_log") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            val interactionSource = remember { MutableInteractionSource() }
+            Surface(
+                onClick = onNavigateToAudit,
+                interactionSource = interactionSource,
+                color = scheme.surfaceContainerLow,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .m3eSpringPress(pressedScale = 0.98f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { onNavigateToAudit() }
+                    .staggerIn(5, listState)
+                    .pressScale(interactionSource, pressedScale = 0.98f)
                     .testTag("dashboard_activity_log_card")
             ) {
                 Row(
@@ -293,26 +285,30 @@ fun DashboardScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(scheme.surfaceContainerHigh)
+                            .background(scheme.primaryContainer.copy(alpha = 0.7f))
                     ) {
                         Icon(
                             imageVector = Icons.Default.History,
                             contentDescription = "Logs",
-                            tint = scheme.onSurface,
-                            modifier = Modifier.size(19.dp)
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = "Logs",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = scheme.onSurface
+                                text = "Activity Logs",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = scheme.surfaceContainerHigh
@@ -320,7 +316,7 @@ fun DashboardScreen(
                                 Text(
                                     text = "${recentLogs.size} events",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
+                                    color = scheme.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
@@ -345,7 +341,7 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "Open Logs",
@@ -390,7 +386,6 @@ private fun LsposedDiagnosticsBottomSheet(
     onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val isDark = scheme.background.luminance() < 0.5f
     val isFullyActive = isLsposedActive && isRootActive
     val isPartialActive = isLsposedActive || isRootActive
 
@@ -405,16 +400,16 @@ private fun LsposedDiagnosticsBottomSheet(
         else -> StatusErrorRed
     }
     val headerIconBg = when {
-        isFullyActive -> if (isDark) StatusActiveContainer else StatusActiveGreen.copy(alpha = 0.14f)
-        isPartialActive -> if (isDark) StatusWarningContainer else StatusWarningAmber.copy(alpha = 0.14f)
-        else -> if (isDark) StatusErrorContainer else StatusErrorRed.copy(alpha = 0.14f)
+        isFullyActive -> StatusActiveContainer
+        isPartialActive -> StatusWarningContainer
+        else -> StatusErrorContainer
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = scheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        containerColor = scheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
@@ -451,7 +446,7 @@ private fun LsposedDiagnosticsBottomSheet(
                             !isRootActive && isLsposedActive -> "Root Access Missing"
                             else -> "Root & LSPosed Inactive"
                         },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurface
                     )
                     Text(
@@ -624,126 +619,117 @@ private fun LsposedDiagnosticsBottomSheet(
     }
 }
 
+/**
+ * HFW-inspired compact Bento Stat Tile:
+ * Compact height, crisp corner watermark icon, smooth animated count-up primary metric, and 1-line subtitle.
+ */
 @Composable
 private fun BentoModuleTile(
     title: String,
+    metricValue: Int,
+    metricFallback: String?,
     subtitle: String,
-    badgeText: String,
+    accentColor: Color,
     icon: ImageVector,
     onClick: () -> Unit,
     testTag: String,
-    modifier: Modifier = Modifier,
-    badgeAccentColor: Color? = null,
-    badgeContainerColor: Color? = null
+    delayMillis: Long = 0L,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val animatedBadgeContainer by animateColorAsState(
-        targetValue = badgeContainerColor ?: scheme.surfaceContainerHigh,
-        animationSpec = tween(240),
-        label = "tile_badge_bg_$testTag"
-    )
-    val animatedBadgeContent by animateColorAsState(
-        targetValue = badgeAccentColor ?: scheme.onSurfaceVariant,
-        animationSpec = tween(240),
-        label = "tile_badge_fg_$testTag"
-    )
-    val animatedIconTint by animateColorAsState(
-        targetValue = badgeAccentColor ?: scheme.onSurface,
-        animationSpec = tween(240),
-        label = "tile_icon_tint_$testTag"
-    )
+    val source = remember { MutableInteractionSource() }
+    val counted = rememberCountUp(target = metricValue, animateFromZero = true, startDelayMillis = delayMillis)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    Surface(
+        onClick = onClick,
+        interactionSource = source,
+        shape = RoundedCornerShape(22.dp),
+        color = scheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = modifier
-            .m3eSpringPress(pressedScale = 0.97f)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .pressScale(source, pressedScale = 0.96f)
             .testTag(testTag)
     ) {
-        Column(
-            verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle HFW watermark icon tucked into top-right corner
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 12.dp, y = 14.dp)
+                    .size(70.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(scheme.surfaceContainerHigh)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = animatedIconTint,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                Surface(
-                    color = animatedBadgeContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(accentColor.copy(alpha = 0.14f))
                     ) {
-                        AnimatedContent(
-                            targetState = badgeText,
-                            transitionSpec = {
-                                (fadeIn() + scaleIn(initialScale = 0.85f)).togetherWith(fadeOut())
-                            },
-                            label = "tile_badge_$testTag"
-                        ) { value ->
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = animatedBadgeContent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(2.dp))
                         Icon(
-                            imageVector = Icons.Default.ChevronRight,
+                            imageVector = icon,
                             contentDescription = null,
-                            tint = animatedBadgeContent,
-                            modifier = Modifier.size(12.dp)
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Spacer(modifier = Modifier.height(6.dp))
+                if (metricFallback != null) {
+                    AnimatedContent(
+                        targetState = metricFallback,
+                        transitionSpec = {
+                            (fadeIn() + scaleIn(initialScale = 0.9f)).togetherWith(fadeOut())
+                        },
+                        label = "vpn_metric_$testTag"
+                    ) { label ->
+                        Text(
+                            text = label,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        text = counted.toString(),
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        maxLines = 1
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
-                    minLines = 2,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
-

@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,12 +85,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.feature.settings.SettingsViewModel
 import com.hollow.app.isolation.ui.components.GroupedList
@@ -99,11 +103,13 @@ import com.hollow.app.isolation.ui.components.M3eWavyLinearProgressIndicator
 import com.hollow.app.isolation.ui.components.m3eSpringPress
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
 import com.hollow.app.isolation.ui.components.rememberConnectedPillShape
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.isolation.v2ray.BinaryDownloadState
 import com.hollow.app.isolation.v2ray.PublicFetchState
 import com.hollow.app.isolation.v2ray.PublicV2RayFetcher
 import com.hollow.app.isolation.v2ray.XrayBinaryDownloader
+import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
 import com.hollow.app.ui.theme.ShapeCardExtraLarge
 import com.hollow.app.ui.theme.ShapeCardStandard
 import com.hollow.app.ui.theme.StatusActiveGreen
@@ -167,7 +173,7 @@ fun VpnProxyScreen(
     }
 
     val buttonRingSize by animateDpAsState(
-        targetValue = if (isConnected || isConnecting) 112.dp else 104.dp,
+        targetValue = if (isConnected || isConnecting) 94.dp else 86.dp,
         animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
         label = "buttonRingSize"
     )
@@ -257,24 +263,42 @@ fun VpnProxyScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val listState = rememberLazyListState()
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                // HERO CARD: Compact M3E Status & Power Control
+                // HERO CARD: Compact Dark HFW Status & Power Control
                 item(key = "hero_card") {
+                    val heroContainer by animateColorAsState(
+                        targetValue = when {
+                            isConnected -> lerp(scheme.primaryContainer, scheme.surfaceContainerLow, 0.48f)
+                            isConnecting -> lerp(StatusWarningAmber.copy(alpha = 0.25f), scheme.surfaceContainerLow, 0.7f)
+                            else -> scheme.surfaceContainerLow
+                        },
+                        animationSpec = tween(260),
+                        label = "vpn_hero_bg"
+                    )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+                        colors = CardDefaults.cardColors(containerColor = heroContainer),
                         shape = ShapeCardExtraLarge,
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (isConnected) scheme.primary.copy(alpha = 0.42f) else scheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .staggerIn(0, listState)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(14.dp)
                         ) {
                             val statusKey = when {
                                 isConnected -> 2
@@ -360,14 +384,14 @@ fun VpnProxyScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(88.dp)
+                                            .size(72.dp)
                                             .graphicsLayer {
                                                 scaleX = pulseScale1
                                                 scaleY = pulseScale1
                                                 alpha = pulseAlpha1
                                             }
                                             .clip(CircleShape)
-                                            .background(scheme.primary.copy(alpha = 0.2f))
+                                            .background(scheme.primary.copy(alpha = 0.22f))
                                     )
                                 }
 
@@ -377,9 +401,9 @@ fun VpnProxyScreen(
                                         .clip(CircleShape)
                                         .background(
                                             when {
-                                                isConnected -> scheme.primary.copy(alpha = 0.14f)
+                                                isConnected -> scheme.primary.copy(alpha = 0.16f)
                                                 isConnecting -> StatusWarningAmber.copy(alpha = 0.16f)
-                                                else -> scheme.surfaceContainerLow
+                                                else -> scheme.surfaceContainer
                                             }
                                         )
                                 )
@@ -387,7 +411,7 @@ fun VpnProxyScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(88.dp)
+                                        .size(74.dp)
                                         .m3eSpringPress(pressedScale = 0.95f)
                                         .clip(CircleShape)
                                         .background(
@@ -404,7 +428,7 @@ fun VpnProxyScreen(
                                 ) {
                                     if (isConnecting) {
                                         M3eLoadingIndicator(
-                                            size = 40.dp,
+                                            size = 34.dp,
                                             color = scheme.primary
                                         )
                                     } else {
@@ -412,21 +436,21 @@ fun VpnProxyScreen(
                                             imageVector = Icons.Default.PowerSettingsNew,
                                             contentDescription = if (isConnected) "Disconnect" else "Connect",
                                             tint = if (isConnected) scheme.onPrimary else scheme.primary,
-                                            modifier = Modifier.size(34.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
                                 text = if (activeServer != null) "${activeServer.host}:${activeServer.port}"
                                 else "No Server Selected",
                                 style = if (activeServer != null) {
                                     typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.Monospace
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = JetBrainsMonoFontFamily
                                     )
                                 } else {
                                     typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
@@ -468,7 +492,7 @@ fun VpnProxyScreen(
                                                 text = if (effLatency > 0) "$effLatency " else "-- ",
                                                 style = typography.titleSmall.copy(
                                                     fontWeight = FontWeight.SemiBold,
-                                                    fontFamily = FontFamily.Monospace
+                                                    fontFamily = JetBrainsMonoFontFamily
                                                 ),
                                                 color = scheme.primary
                                             )
@@ -511,7 +535,7 @@ fun VpnProxyScreen(
 
                 // M3E GROUPED STACK: Server Selector, Whole Phone Protection, Split Tunneling
                 item(key = "routing_quick_group") {
-                    GroupedList {
+                    GroupedList(modifier = Modifier.staggerIn(1, listState)) {
                         add {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -708,11 +732,11 @@ fun VpnProxyScreen(
                                         containerColor = scheme.surfaceContainerHigh,
                                         contentColor = scheme.onSurface
                                     ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Text(
-                                        text = if (settings.connectWholeDevice) "All Apps" else if (routedAppsCount > 0) "$routedAppsCount Apps" else "Choose",
+                                        text = if (settings.connectWholeDevice) "All" else if (routedAppsCount > 0) "$routedAppsCount Apps" else "Pick",
                                         style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
                                     )
                                 }
@@ -724,10 +748,12 @@ fun VpnProxyScreen(
                 // PROXY ENGINE & ROUTING SUITE
                 item(key = "root_tunneling_suite") {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+                        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
                         shape = ShapeCardStandard,
+                        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .staggerIn(2, listState)
                             .testTag("card_root_tunneling_suite")
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -828,11 +854,12 @@ fun VpnProxyScreen(
                                     ) {
                                         Box(
                                             contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
                                         ) {
                                             Text(
                                                 text = label,
-                                                style = typography.labelMedium.copy(
+                                                style = typography.labelSmall.copy(
+                                                    fontSize = 11.sp,
                                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                                 ),
                                                 color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
@@ -890,11 +917,12 @@ fun VpnProxyScreen(
                                     ) {
                                         Box(
                                             contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp)
+                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 6.dp)
                                         ) {
                                             Text(
                                                 text = label,
-                                                style = typography.labelMedium.copy(
+                                                style = typography.labelSmall.copy(
+                                                    fontSize = 11.5.sp,
                                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                                 ),
                                                 color = if (isSelected) scheme.onPrimary else scheme.onSurface,

@@ -52,93 +52,121 @@ class IsolationConfigRepository(
         val cfgMap = cfgList.associateBy {
             it.instanceKey.ifBlank { IsolationRuleManager.instanceKey(it.packageName, it.userId) }
         }
-        apps.map { app ->
+        val seenKeys = HashSet<String>(apps.size + cfgList.size)
+        val merged = ArrayList<InstalledAppInfo>(apps.size + cfgList.size)
+
+        apps.forEach { app ->
+            seenKeys.add(app.instanceKey)
             val cfg = cfgMap[app.instanceKey]
-            app.copy(
-                hideCloneEnvironment = cfg?.hideCloneEnvironment ?: true,
-                isHiddenOrDisguised = cfg?.isHiddenOrDisguised ?: false,
-                launcherVisibilityMode = cfg?.launcherVisibilityMode ?: LauncherVisibilityMode.VISIBLE,
-                customLauncherLabel = cfg?.customLauncherLabel ?: "",
-                disguiseIconPreset = cfg?.disguiseIconPreset ?: DisguiseIconPreset.CALCULATOR,
-                hideInSystemUiRecents = cfg?.hideInSystemUiRecents ?: true,
-                hideFromPlayStore = cfg?.hideFromPlayStore ?: false,
-                spoofInSettings = cfg?.spoofInSettings ?: true,
-                customIconBase64 = cfg?.customIconBase64 ?: "",
-                customIconDonorPkg = cfg?.customIconDonorPkg ?: "",
-                hideScopesMask = cfg?.hideScopesMask ?: currentSettings.defaultHideScopesMask,
-                hideScopeCustomized = cfg?.hideScopeCustomized ?: false,
-                isIdentitySpoofed = cfg?.isIdentitySpoofed ?: false,
-                deviceProfilePreset = cfg?.deviceProfilePreset ?: DeviceProfilePreset.REAL_HARDWARE,
-                spoofBrand = cfg?.spoofBrand ?: "",
-                spoofModel = cfg?.spoofModel ?: "",
-                spoofDevice = cfg?.spoofDevice ?: "",
-                spoofAndroidId = cfg?.spoofAndroidId ?: "",
-                spoofImei = cfg?.spoofImei ?: "",
-                spoofAdvertisingId = cfg?.spoofAdvertisingId ?: "",
-                spoofMacAddress = cfg?.spoofMacAddress ?: "",
-                spoofCarrierName = cfg?.spoofCarrierName ?: "",
-                spoofSimOperator = cfg?.spoofSimOperator ?: "",
-                spoofSerial = cfg?.spoofSerial ?: "",
-                hideRootAndXposed = cfg?.hideRootAndXposed ?: true,
-                hideAdbAndDevOptions = cfg?.hideAdbAndDevOptions ?: true,
-                hideVpnAndProxy = cfg?.hideVpnAndProxy ?: true,
-                blockClipboardRead = cfg?.blockClipboardRead ?: false,
-                spoofLocationEnabled = cfg?.spoofLocationEnabled ?: false,
-                spoofLatitude = cfg?.spoofLatitude ?: 37.7749,
-                spoofLongitude = cfg?.spoofLongitude ?: -122.4194,
-                hideMockLocation = cfg?.hideMockLocation ?: true,
-                preventScreenshots = cfg?.preventScreenshots ?: false,
-                hideOtherApps = cfg?.hideOtherApps ?: false,
-                disableLogcatLogging = cfg?.disableLogcatLogging ?: false,
-                fakeBatteryEnabled = cfg?.fakeBatteryEnabled ?: false,
-                fakeBatteryLevel = cfg?.fakeBatteryLevel ?: 85,
-                knoxWarrantyBitSpoof = cfg?.knoxWarrantyBitSpoof ?: false,
-                disableAllNetworking = cfg?.disableAllNetworking ?: false,
-                spoofGpuFingerprint = cfg?.spoofGpuFingerprint ?: false,
-                spoofBrowserUserAgent = cfg?.spoofBrowserUserAgent ?: false,
-                anonymizeSensors = cfg?.anonymizeSensors ?: false,
-                blockCellTowerTracking = cfg?.blockCellTowerTracking ?: false,
-                autoSyncTimezone = cfg?.autoSyncTimezone ?: false,
-                spoofManufacturer = cfg?.spoofManufacturer ?: "",
-                spoofProduct = cfg?.spoofProduct ?: "",
-                spoofBoard = cfg?.spoofBoard ?: "",
-                spoofHardware = cfg?.spoofHardware ?: "",
-                spoofBootloader = cfg?.spoofBootloader ?: "",
-                spoofFingerprint = cfg?.spoofFingerprint ?: "",
-                spoofGpuVendor = cfg?.spoofGpuVendor ?: "",
-                spoofGpuRenderer = cfg?.spoofGpuRenderer ?: "",
-                spoofCpuCores = cfg?.spoofCpuCores ?: 0,
-                spoofRamGb = cfg?.spoofRamGb ?: 0,
-                spoofScreenResolution = cfg?.spoofScreenResolution ?: "",
-                spoofScreenDpi = cfg?.spoofScreenDpi ?: 0,
-                spoofTimezoneId = cfg?.spoofTimezoneId ?: "",
-                spoofLocaleTag = cfg?.spoofLocaleTag ?: "",
-                customUserAgent = cfg?.customUserAgent ?: "",
-                spoofWebRtc = cfg?.spoofWebRtc ?: false,
-                spoofCanvasNoise = cfg?.spoofCanvasNoise ?: false,
-                spoofAudioContext = cfg?.spoofAudioContext ?: false,
-                spoofClientHints = cfg?.spoofClientHints ?: false,
-                spoofFontEnumeration = cfg?.spoofFontEnumeration ?: false,
-                vpnProxyEnabled = cfg?.vpnProxyEnabled ?: false,
-                proxyServerId = cfg?.proxyServerId ?: currentSettings.activeProxyServerId,
-                requireVpnForNetwork = cfg?.requireVpnForNetwork ?: false,
-                matchTimezoneWithIp = cfg?.matchTimezoneWithIp ?: true,
-                webViewProxyEnabled = cfg?.webViewProxyEnabled ?: true,
-                trustAllCerts = cfg?.trustAllCerts ?: false,
-                privacyProfileId = cfg?.privacyProfileId ?: "",
-                deadmanSwitchEnabled = cfg?.deadmanSwitchEnabled ?: true,
-                spoofDrmWidevine = cfg?.spoofDrmWidevine ?: true,
-                sensorBiasNeutralizer = cfg?.sensorBiasNeutralizer ?: true,
-                spoofWifiBssid = cfg?.spoofWifiBssid ?: true,
-                spoofNetworkType = cfg?.spoofNetworkType ?: "REAL",
-                spoofWifiSsid = cfg?.spoofWifiSsid ?: "",
-                spoofWifiBssidValue = cfg?.spoofWifiBssidValue ?: "",
-                spoofWifiRssi = cfg?.spoofWifiRssi ?: -45,
-                spoofWifiLinkSpeed = cfg?.spoofWifiLinkSpeed ?: 866,
-                spoofNetworkCountryIso = cfg?.spoofNetworkCountryIso ?: "us",
-                spoofNetworkOperatorNumeric = cfg?.spoofNetworkOperatorNumeric ?: "310260"
+            merged.add(
+                app.copy(
+                    hideCloneEnvironment = cfg?.hideCloneEnvironment ?: true,
+                    isHiddenOrDisguised = cfg?.isHiddenOrDisguised ?: false,
+                    launcherVisibilityMode = cfg?.launcherVisibilityMode ?: LauncherVisibilityMode.VISIBLE,
+                    customLauncherLabel = cfg?.customLauncherLabel ?: "",
+                    disguiseIconPreset = cfg?.disguiseIconPreset ?: DisguiseIconPreset.CALCULATOR,
+                    hideInSystemUiRecents = cfg?.hideInSystemUiRecents ?: true,
+                    hideFromPlayStore = cfg?.hideFromPlayStore ?: false,
+                    spoofInSettings = cfg?.spoofInSettings ?: true,
+                    customIconBase64 = cfg?.customIconBase64 ?: "",
+                    customIconDonorPkg = cfg?.customIconDonorPkg ?: "",
+                    hideScopesMask = cfg?.hideScopesMask ?: currentSettings.defaultHideScopesMask,
+                    hideScopeCustomized = cfg?.hideScopeCustomized ?: false,
+                    isIdentitySpoofed = cfg?.isIdentitySpoofed ?: false,
+                    deviceProfilePreset = cfg?.deviceProfilePreset ?: DeviceProfilePreset.REAL_HARDWARE,
+                    spoofBrand = cfg?.spoofBrand ?: "",
+                    spoofModel = cfg?.spoofModel ?: "",
+                    spoofDevice = cfg?.spoofDevice ?: "",
+                    spoofAndroidId = cfg?.spoofAndroidId ?: "",
+                    spoofImei = cfg?.spoofImei ?: "",
+                    spoofAdvertisingId = cfg?.spoofAdvertisingId ?: "",
+                    spoofMacAddress = cfg?.spoofMacAddress ?: "",
+                    spoofCarrierName = cfg?.spoofCarrierName ?: "",
+                    spoofSimOperator = cfg?.spoofSimOperator ?: "",
+                    spoofSerial = cfg?.spoofSerial ?: "",
+                    hideRootAndXposed = cfg?.hideRootAndXposed ?: true,
+                    hideAdbAndDevOptions = cfg?.hideAdbAndDevOptions ?: true,
+                    hideVpnAndProxy = cfg?.hideVpnAndProxy ?: true,
+                    blockClipboardRead = cfg?.blockClipboardRead ?: false,
+                    spoofLocationEnabled = cfg?.spoofLocationEnabled ?: false,
+                    spoofLatitude = cfg?.spoofLatitude ?: 37.7749,
+                    spoofLongitude = cfg?.spoofLongitude ?: -122.4194,
+                    hideMockLocation = cfg?.hideMockLocation ?: true,
+                    preventScreenshots = cfg?.preventScreenshots ?: false,
+                    hideOtherApps = cfg?.hideOtherApps ?: false,
+                    disableLogcatLogging = cfg?.disableLogcatLogging ?: false,
+                    fakeBatteryEnabled = cfg?.fakeBatteryEnabled ?: false,
+                    fakeBatteryLevel = cfg?.fakeBatteryLevel ?: 85,
+                    knoxWarrantyBitSpoof = cfg?.knoxWarrantyBitSpoof ?: false,
+                    disableAllNetworking = cfg?.disableAllNetworking ?: false,
+                    spoofGpuFingerprint = cfg?.spoofGpuFingerprint ?: false,
+                    spoofBrowserUserAgent = cfg?.spoofBrowserUserAgent ?: false,
+                    anonymizeSensors = cfg?.anonymizeSensors ?: false,
+                    blockCellTowerTracking = cfg?.blockCellTowerTracking ?: false,
+                    autoSyncTimezone = cfg?.autoSyncTimezone ?: false,
+                    spoofManufacturer = cfg?.spoofManufacturer ?: "",
+                    spoofProduct = cfg?.spoofProduct ?: "",
+                    spoofBoard = cfg?.spoofBoard ?: "",
+                    spoofHardware = cfg?.spoofHardware ?: "",
+                    spoofBootloader = cfg?.spoofBootloader ?: "",
+                    spoofFingerprint = cfg?.spoofFingerprint ?: "",
+                    spoofGpuVendor = cfg?.spoofGpuVendor ?: "",
+                    spoofGpuRenderer = cfg?.spoofGpuRenderer ?: "",
+                    spoofCpuCores = cfg?.spoofCpuCores ?: 0,
+                    spoofRamGb = cfg?.spoofRamGb ?: 0,
+                    spoofScreenResolution = cfg?.spoofScreenResolution ?: "",
+                    spoofScreenDpi = cfg?.spoofScreenDpi ?: 0,
+                    spoofTimezoneId = cfg?.spoofTimezoneId ?: "",
+                    spoofLocaleTag = cfg?.spoofLocaleTag ?: "",
+                    customUserAgent = cfg?.customUserAgent ?: "",
+                    spoofWebRtc = cfg?.spoofWebRtc ?: false,
+                    spoofCanvasNoise = cfg?.spoofCanvasNoise ?: false,
+                    spoofAudioContext = cfg?.spoofAudioContext ?: false,
+                    spoofClientHints = cfg?.spoofClientHints ?: false,
+                    spoofFontEnumeration = cfg?.spoofFontEnumeration ?: false,
+                    vpnProxyEnabled = cfg?.vpnProxyEnabled ?: false,
+                    proxyServerId = cfg?.proxyServerId ?: currentSettings.activeProxyServerId,
+                    requireVpnForNetwork = cfg?.requireVpnForNetwork ?: false,
+                    matchTimezoneWithIp = cfg?.matchTimezoneWithIp ?: true,
+                    webViewProxyEnabled = cfg?.webViewProxyEnabled ?: true,
+                    trustAllCerts = cfg?.trustAllCerts ?: false,
+                    privacyProfileId = cfg?.privacyProfileId ?: "",
+                    deadmanSwitchEnabled = cfg?.deadmanSwitchEnabled ?: true,
+                    spoofDrmWidevine = cfg?.spoofDrmWidevine ?: true,
+                    sensorBiasNeutralizer = cfg?.sensorBiasNeutralizer ?: true,
+                    spoofWifiBssid = cfg?.spoofWifiBssid ?: true,
+                    spoofNetworkType = cfg?.spoofNetworkType ?: "REAL",
+                    spoofWifiSsid = cfg?.spoofWifiSsid ?: "",
+                    spoofWifiBssidValue = cfg?.spoofWifiBssidValue ?: "",
+                    spoofWifiRssi = cfg?.spoofWifiRssi ?: -45,
+                    spoofWifiLinkSpeed = cfg?.spoofWifiLinkSpeed ?: 866,
+                    spoofNetworkCountryIso = cfg?.spoofNetworkCountryIso ?: "us",
+                    spoofNetworkOperatorNumeric = cfg?.spoofNetworkOperatorNumeric ?: "310260"
+                )
             )
         }
+
+        // Immediately materialize any Room-configured app not yet scanned by PackageManager
+        // (eliminates cold-start empty state in Hide App / Identity / GPS before full scan finishes).
+        var addedMissing = false
+        cfgList.forEach { cfg ->
+            val key = cfg.instanceKey.ifBlank { IsolationRuleManager.instanceKey(cfg.packageName, cfg.userId) }
+            if (seenKeys.add(key)) {
+                merged.add(pkgRepo.buildAppInfoFromConfig(cfg, currentSettings.defaultHideScopesMask))
+                addedMissing = true
+            }
+        }
+
+        if (addedMissing) {
+            merged.sortWith(
+                compareByDescending<InstalledAppInfo> {
+                    it.isHiddenOrDisguised || it.hideFromPlayStore || it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled
+                }.thenByDescending { it.isWorkProfileApp || it.isClonedApp || it.isPrivateSpaceApp }
+                    .thenBy { it.appName.lowercase() }
+            )
+        }
+
+        merged
     }.stateIn(appScope, SharingStarted.Eagerly, emptyList())
 
     init {
@@ -149,11 +177,21 @@ class IsolationConfigRepository(
     fun loadInstalledApps() {
         appScope.launch(Dispatchers.IO) {
             runHollowCatching("IsolationConfigRepository") {
-                val apps = pkgRepo.getInstalledApps(
-                    configs = configs.value,
+                val initialConfigs = dao.getAllConfigsSync()
+                val fastApps = pkgRepo.getInstalledAppsFast(
+                    configs = initialConfigs,
+                    defaultHideScopesMask = settingsRepository.settings.value.defaultHideScopesMask
+                )
+                if (_rawInstalledApps.value.isEmpty() || fastApps.size > _rawInstalledApps.value.size) {
+                    _rawInstalledApps.value = fastApps
+                }
+
+                val latestConfigs = dao.getAllConfigsSync()
+                val fullApps = pkgRepo.getInstalledApps(
+                    configs = latestConfigs,
                     includeSystemApps = true
                 )
-                _rawInstalledApps.value = apps
+                _rawInstalledApps.value = fullApps
             }
         }
     }

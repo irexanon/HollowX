@@ -5,6 +5,7 @@ import android.app.AndroidAppHelper
 import android.bluetooth.BluetoothAdapter
 import android.content.ClipboardManager
 import android.content.ContentResolver
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -24,15 +25,18 @@ import android.opengl.GLES30
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.util.Log
 import android.view.WindowManager
 import android.webkit.WebSettings
+import com.hollow.app.isolation.model.DeviceSpoofConsistency
+import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.model.withSpoofedBatteryLevel
 import java.util.Locale
 import java.util.TimeZone
 import javax.microedition.khronos.opengles.GL10
-import com.hollow.app.isolation.model.IsolationRuleManager
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XSharedPreferences
 import de.robv.android.xposed.XposedBridge
@@ -362,7 +366,13 @@ object DeviceIdentitySpoofHook {
                     XposedHelpers.setStaticObjectField(Build::class.java, "BOOTLOADER", rule.bootloader)
                 }
                 XposedHelpers.setStaticObjectField(Build::class.java, "FINGERPRINT", rule.fingerprint)
-                XposedHelpers.setStaticObjectField(Build::class.java, "SERIAL", rule.serial)
+                if (DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) {
+                    XposedHelpers.setStaticObjectField(Build::class.java, "SERIAL", rule.serial)
+                }
+                val fpMeta = DeviceSpoofConsistency.parseFingerprintMeta(rule.fingerprint)
+                fpMeta.buildId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "ID", it) }
+                fpMeta.displayId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "DISPLAY", it) }
+                fpMeta.release?.let { XposedHelpers.setStaticObjectField(Build.VERSION::class.java, "RELEASE", it) }
             }
             if (rule.hideRootAndXposed) {
                 XposedHelpers.setStaticObjectField(Build::class.java, "TAGS", "release-keys")
@@ -371,86 +381,108 @@ object DeviceIdentitySpoofHook {
         } catch (_: Throwable) {}
     }
 
+    private fun resolveSpoofedSystemProperty(
+        key: String,
+        rule: IsolationRuleManager.IdentitySpoofRule
+    ): String? {
+        val isIdentityOn = rule.isIdentitySpoofed
+        val fpMeta = if (isIdentityOn) DeviceSpoofConsistency.parseFingerprintMeta(rule.fingerprint) else null
+        return when (key) {
+            "ro.product.brand", "ro.product.system.brand", "ro.product.vendor.brand" -> if (isIdentityOn) rule.brand else null
+            "ro.product.manufacturer", "ro.product.system.manufacturer", "ro.product.vendor.manufacturer" -> if (isIdentityOn) rule.manufacturer else null
+            "ro.product.model", "ro.product.system.model", "ro.product.vendor.model" -> if (isIdentityOn) rule.model else null
+            "ro.product.device", "ro.product.system.device", "ro.product.vendor.device", "ro.build.product" -> if (isIdentityOn) rule.device else null
+            "ro.product.name", "ro.product.system.name", "ro.product.vendor.name" -> if (isIdentityOn) rule.product else null
+            "ro.product.board" -> if (isIdentityOn) rule.board else null
+            "ro.hardware", "ro.boot.hardware" -> if (isIdentityOn) rule.hardware.ifBlank { rule.board } else null
+            "ro.bootloader", "ro.boot.bootloader" -> if (isIdentityOn && rule.bootloader.isNotBlank()) rule.bootloader else null
+            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isIdentityOn) rule.fingerprint else null
+            "ro.build.id", "ro.system.build.id", "ro.vendor.build.id" -> fpMeta?.buildId
+            "ro.build.display.id" -> fpMeta?.displayId
+            "ro.build.version.release", "ro.system.build.version.release", "ro.vendor.build.version.release" -> fpMeta?.release
+            "ro.build.characteristics" -> if (isIdentityOn) "nosdcard" else null
+            "ro.serialno", "ro.boot.serialno" -> if (isIdentityOn && DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) rule.serial else null
+            "gsm.sim.operator.alpha", "gsm.operator.alpha" -> if (isIdentityOn) rule.carrierName else null
+            "gsm.sim.operator.numeric", "gsm.operator.numeric" -> if (isIdentityOn) rule.simOperator else null
+            "gsm.sim.operator.iso-country", "gsm.operator.iso-country" -> if (isIdentityOn && rule.spoofNetworkCountryIso.isNotBlank()) rule.spoofNetworkCountryIso.lowercase() else null
+            "ro.boot.warranty_bit", "ro.warranty_bit" -> if (rule.knoxWarrantyBitSpoof) "0" else null
+            "ro.build.tags" -> if (rule.hideRootAndXposed) "release-keys" else null
+            "ro.build.type" -> if (rule.hideRootAndXposed) "user" else null
+            "ro.debuggable" -> if (rule.hideRootAndXposed) "0" else null
+            "ro.secure" -> if (rule.hideRootAndXposed || rule.knoxWarrantyBitSpoof) "1" else null
+            "ro.boot.vbmeta.device_state" -> if (rule.hideRootAndXposed) "locked" else null
+            "ro.boot.verifiedbootstate" -> if (rule.hideRootAndXposed) "green" else null
+            "ro.boot.flash.locked" -> if (rule.hideRootAndXposed) "1" else null
+            "persist.sys.timezone" -> when {
+                rule.vpnProxyEnabled && rule.matchTimezoneWithIp && rule.proxyTimezoneId.isNotBlank() -> rule.proxyTimezoneId
+                rule.isIdentitySpoofed && rule.timezoneId.isNotBlank() -> rule.timezoneId
+                rule.autoSyncTimezone && rule.spoofLocationEnabled -> resolveTimezoneForCoordinates(rule.spoofLatitude, rule.spoofLongitude)
+                else -> null
+            }
+            "persist.sys.locale", "ro.product.locale" -> if (isIdentityOn && rule.localeTag.isNotBlank()) rule.localeTag else null
+            "net.hostname", "dhcp.wlan0.hostname", "dhcp.eth0.hostname" -> if (isIdentityOn && rule.model.isNotBlank()) rule.model.replace(" ", "-") else null
+            else -> null
+        }
+    }
+
     @Suppress("UNUSED_PARAMETER")
     private fun attachSettingsAndSystemPropertiesHooks(
         lpparam: XC_LoadPackage.LoadPackageParam,
         currentPkg: String,
         xSharedPrefs: XSharedPreferences?
     ) {
-        // 1. Hook SystemProperties.get(String) & get(String, String)
+        // 1. Hook SystemProperties.get / getInt / getLong / getBoolean for typed anti-cheat parity
         try {
             val spCls = XposedHelpers.findClassIfExists("android.os.SystemProperties", lpparam.classLoader)
             if (spCls != null) {
-                XposedBridge.hookAllMethods(
-                    spCls,
-                    "get",
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            val key = param.args.firstOrNull() as? String ?: return
-                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            val isIdentityOn = rule.isIdentitySpoofed
-                            val spoofed: String? = when (key) {
-                                "ro.product.brand", "ro.product.system.brand", "ro.product.vendor.brand" -> if (isIdentityOn) rule.brand else null
-                                "ro.product.manufacturer", "ro.product.system.manufacturer", "ro.product.vendor.manufacturer" -> if (isIdentityOn) rule.manufacturer else null
-                                "ro.product.model", "ro.product.system.model", "ro.product.vendor.model" -> if (isIdentityOn) rule.model else null
-                                "ro.product.device", "ro.product.system.device", "ro.product.vendor.device", "ro.build.product" -> if (isIdentityOn) rule.device else null
-                                "ro.product.name", "ro.product.system.name", "ro.product.vendor.name" -> if (isIdentityOn) rule.product else null
-                                "ro.product.board" -> if (isIdentityOn) rule.board else null
-                                "ro.hardware", "ro.boot.hardware" -> if (isIdentityOn) rule.hardware.ifBlank { rule.board } else null
-                                "ro.bootloader", "ro.boot.bootloader" -> if (isIdentityOn && rule.bootloader.isNotBlank()) rule.bootloader else null
-                                "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isIdentityOn) rule.fingerprint else null
-                                "ro.serialno", "ro.boot.serialno" -> if (isIdentityOn) rule.serial else null
-                                "gsm.sim.operator.alpha", "gsm.operator.alpha" -> if (isIdentityOn) rule.carrierName else null
-                                "gsm.sim.operator.numeric", "gsm.operator.numeric" -> if (isIdentityOn) rule.simOperator else null
-                                "gsm.sim.operator.iso-country", "gsm.operator.iso-country" -> if (isIdentityOn && rule.spoofNetworkCountryIso.isNotBlank()) rule.spoofNetworkCountryIso else null
-                                "ro.boot.warranty_bit", "ro.warranty_bit" -> if (rule.knoxWarrantyBitSpoof) "0" else null
-                                "ro.build.tags" -> if (rule.hideRootAndXposed) "release-keys" else null
-                                "ro.build.type" -> if (rule.hideRootAndXposed) "user" else null
-                                "ro.debuggable" -> if (rule.hideRootAndXposed) "0" else null
-                                "ro.secure" -> if (rule.hideRootAndXposed || rule.knoxWarrantyBitSpoof) "1" else null
-                                "ro.boot.vbmeta.device_state" -> if (rule.hideRootAndXposed) "locked" else null
-                                "ro.boot.verifiedbootstate" -> if (rule.hideRootAndXposed) "green" else null
-                                "ro.boot.flash.locked" -> if (rule.hideRootAndXposed) "1" else null
-                                "persist.sys.timezone" -> when {
-                                    rule.vpnProxyEnabled && rule.matchTimezoneWithIp && rule.proxyTimezoneId.isNotBlank() -> rule.proxyTimezoneId
-                                    rule.isIdentitySpoofed && rule.timezoneId.isNotBlank() -> rule.timezoneId
-                                    rule.autoSyncTimezone && rule.spoofLocationEnabled -> resolveTimezoneForCoordinates(rule.spoofLatitude, rule.spoofLongitude)
-                                    else -> null
-                                }
-                                "persist.sys.locale", "ro.product.locale" -> if (isIdentityOn && rule.localeTag.isNotBlank()) rule.localeTag else null
-                                "net.hostname", "dhcp.wlan0.hostname", "dhcp.eth0.hostname" -> if (isIdentityOn && rule.model.isNotBlank()) rule.model.replace(" ", "-") else null
-                                else -> null
+                val propHook = object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val key = param.args.firstOrNull() as? String ?: return
+                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                        val spoofed = resolveSpoofedSystemProperty(key, rule) ?: return
+                        val methodName = param.method.name
+                        when (methodName) {
+                            "getInt" -> spoofed.toIntOrNull()?.let { param.result = it }
+                            "getLong" -> spoofed.toLongOrNull()?.let { param.result = it }
+                            "getBoolean" -> when (spoofed.lowercase()) {
+                                "1", "true", "y", "yes", "on" -> param.result = true
+                                "0", "false", "n", "no", "off" -> param.result = false
                             }
-                            if (spoofed != null) {
-                                param.result = spoofed
-                                val isRootProp = key in setOf(
-                                    "ro.boot.warranty_bit", "ro.warranty_bit", "ro.build.tags", "ro.build.type",
-                                    "ro.debuggable", "ro.secure", "ro.boot.vbmeta.device_state",
-                                    "ro.boot.verifiedbootstate", "ro.boot.flash.locked"
+                            else -> param.result = spoofed
+                        }
+                        if (param.result != null) {
+                            val isRootProp = key in setOf(
+                                "ro.boot.warranty_bit", "ro.warranty_bit", "ro.build.tags", "ro.build.type",
+                                "ro.debuggable", "ro.secure", "ro.boot.vbmeta.device_state",
+                                "ro.boot.verifiedbootstate", "ro.boot.flash.locked"
+                            )
+                            if (isRootProp) {
+                                reportAuditEvent(
+                                    pkg = currentPkg,
+                                    categoryKey = "root_prop",
+                                    requestedPath = "Root & Bootloader Prop Cloaked ($key)",
+                                    actionName = "BLOCKED",
+                                    operation = "SYS_PROP",
+                                    resolvedPath = spoofed
                                 )
-                                if (isRootProp) {
-                                    reportAuditEvent(
-                                        pkg = currentPkg,
-                                        categoryKey = "root_prop",
-                                        requestedPath = "Root & Bootloader Prop Cloaked ($key)",
-                                        actionName = "BLOCKED",
-                                        operation = "SYS_PROP",
-                                        resolvedPath = spoofed
-                                    )
-                                } else {
-                                    reportAuditEvent(
-                                        pkg = currentPkg,
-                                        categoryKey = "build_props",
-                                        requestedPath = "Build.${rule.brand} ${rule.model} ($key)",
-                                        actionName = "IDENTITY_SPOOFED",
-                                        operation = "SYS_PROP",
-                                        resolvedPath = spoofed
-                                    )
-                                }
+                            } else {
+                                reportAuditEvent(
+                                    pkg = currentPkg,
+                                    categoryKey = "build_props",
+                                    requestedPath = "Build.${rule.brand} ${rule.model} ($key)",
+                                    actionName = "IDENTITY_SPOOFED",
+                                    operation = "SYS_PROP",
+                                    resolvedPath = spoofed
+                                )
                             }
                         }
                     }
-                )
+                }
+                for (methodName in listOf("get", "getInt", "getLong", "getBoolean")) {
+                    try {
+                        XposedBridge.hookAllMethods(spCls, methodName, propHook)
+                    } catch (_: Throwable) {}
+                }
             }
         } catch (_: Throwable) {}
 
@@ -514,6 +546,13 @@ object DeviceIdentitySpoofHook {
                             )
                         }
                     }
+                    @Suppress("DEPRECATION")
+                    Settings.Secure.LOCATION_MODE -> {
+                        if (rule.spoofLocationEnabled) {
+                            @Suppress("DEPRECATION")
+                            param.result = Settings.Secure.LOCATION_MODE_HIGH_ACCURACY.toString()
+                        }
+                    }
                 }
             }
         }
@@ -549,6 +588,11 @@ object DeviceIdentitySpoofHook {
                             operation = "SETTINGS"
                         )
                     }
+                }
+                @Suppress("DEPRECATION")
+                if (rule.spoofLocationEnabled && name == Settings.Secure.LOCATION_MODE) {
+                    @Suppress("DEPRECATION")
+                    param.result = Settings.Secure.LOCATION_MODE_HIGH_ACCURACY
                 }
             }
         }
@@ -587,8 +631,19 @@ object DeviceIdentitySpoofHook {
             )
         } catch (_: Throwable) {}
 
-        // 2. TelephonyManager hooks
+        // 2. TelephonyManager, SubscriptionInfo & Binder Stub Proxy hooks (Guise parity)
         val tmCls = TelephonyManager::class.java
+        val telephonyTargets = listOf(
+            "android.telephony.TelephonyManager",
+            "android.telephony.SubscriptionInfo",
+            "com.android.internal.telephony.IPhoneSubInfo\$Stub\$Proxy",
+            "com.android.internal.telephony.ITelephony\$Stub\$Proxy"
+        )
+        val imeiMethods = listOf(
+            "getDeviceId", "getDeviceIdWithFeature", "getDeviceIdForPhone", "getDeviceIdForSubscriber",
+            "getImei", "getPrimaryImei", "getImeiForSubscriber", "getImeiForPhone", "getImeiForSlot",
+            "getMeid", "getMeidForSubscriber", "getMeidForPhone", "getMeidForSlot"
+        )
         val imeiHook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
@@ -604,82 +659,85 @@ object DeviceIdentitySpoofHook {
                 }
             }
         }
-        for (m in listOf("getDeviceId", "getImei", "getMeid")) {
-            try {
-                XposedBridge.hookAllMethods(tmCls, m, imeiHook)
-            } catch (_: Throwable) {}
+        for (targetName in telephonyTargets) {
+            val targetCls = XposedHelpers.findClassIfExists(targetName, lpparam.classLoader) ?: continue
+            for (m in imeiMethods) {
+                try {
+                    XposedBridge.hookAllMethods(targetCls, m, imeiHook)
+                } catch (_: Throwable) {}
+            }
         }
-        
-        // Hook slot-specific IMEI/DeviceId
-        try {
-            XposedBridge.hookAllMethods(
-                tmCls,
-                "getImei",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed && rule.imei.isNotBlank()) {
-                            param.result = rule.imei
-                            reportAuditEvent(
-                                pkg = currentPkg,
-                                categoryKey = "telephony_imei",
-                                requestedPath = "Telephony • IMEI / Device ID Spoofed",
-                                actionName = "IDENTITY_SPOOFED",
-                                operation = "TELEPHONY"
-                            )
+
+        // Type Allocation Code (TAC = first 8 digits of IMEI)
+        for (m in listOf("getTypeAllocationCode", "getTypeAllocationCodeForSlot")) {
+            try {
+                XposedBridge.hookAllMethods(
+                    tmCls,
+                    m,
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                            if (rule.isIdentitySpoofed && DeviceSpoofConsistency.isValidImei(rule.imei)) {
+                                param.result = rule.imei.take(8)
+                            }
                         }
                     }
-                }
-            )
-        } catch (_: Throwable) {}
+                )
+            } catch (_: Throwable) {}
+        }
 
-        // IMSI (getSubscriberId)
-        try {
-            XposedBridge.hookAllMethods(
-                tmCls,
-                "getSubscriberId",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (!rule.isIdentitySpoofed) return
-                        val prefix = rule.simOperator.ifBlank { "310260" }.take(6)
-                        val suffix = rule.imei.takeLast(15 - prefix.length).padEnd(15 - prefix.length, '4')
-                        param.result = prefix + suffix
-                        reportAuditEvent(
-                            pkg = currentPkg,
-                            categoryKey = "telephony_sim",
-                            requestedPath = "Telephony • IMSI / SIM Identity Spoofed",
-                            actionName = "IDENTITY_SPOOFED",
-                            operation = "TELEPHONY"
-                        )
-                    }
-                }
-            )
-        } catch (_: Throwable) {}
+        // IMSI (getSubscriberId* across TelephonyManager & Binder proxies)
+        val imsiHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                if (!rule.isIdentitySpoofed) return
+                val op = rule.spoofNetworkOperatorNumeric.ifBlank { rule.simOperator }
+                param.result = DeviceSpoofConsistency.buildConsistentImsi(op, rule.imei)
+                reportAuditEvent(
+                    pkg = currentPkg,
+                    categoryKey = "telephony_sim",
+                    requestedPath = "Telephony • IMSI / SIM Identity Spoofed",
+                    actionName = "IDENTITY_SPOOFED",
+                    operation = "TELEPHONY"
+                )
+            }
+        }
+        for (targetName in telephonyTargets) {
+            val targetCls = XposedHelpers.findClassIfExists(targetName, lpparam.classLoader) ?: continue
+            for (m in listOf("getSubscriberId", "getSubscriberIdForSubscriber", "getSubscriberIdForPhone")) {
+                try {
+                    XposedBridge.hookAllMethods(targetCls, m, imsiHook)
+                } catch (_: Throwable) {}
+            }
+        }
 
-        // SIM ICCID (getSimSerialNumber)
-        try {
-            XposedBridge.hookAllMethods(
-                tmCls,
-                "getSimSerialNumber",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (!rule.isIdentitySpoofed) return
-                        val op = rule.simOperator.ifBlank { "310260" }.take(6)
-                        val tail = rule.imei.takeLast(11).padEnd(11, '7')
-                        param.result = "89$op$tail"
-                        reportAuditEvent(
-                            pkg = currentPkg,
-                            categoryKey = "telephony_sim",
-                            requestedPath = "Telephony • SIM ICCID Spoofed",
-                            actionName = "IDENTITY_SPOOFED",
-                            operation = "TELEPHONY"
-                        )
-                    }
-                }
-            )
-        } catch (_: Throwable) {}
+        // SIM ICCID (consistent across TelephonyManager, SubscriptionInfo.getIccId, and Binder proxies)
+        val iccidHook = object : XC_MethodHook() {
+            override fun beforeHookedMethod(param: MethodHookParam) {
+                val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                if (!rule.isIdentitySpoofed) return
+                val op = rule.spoofNetworkOperatorNumeric.ifBlank { rule.simOperator }
+                param.result = DeviceSpoofConsistency.buildConsistentIccid(op, rule.imei)
+                reportAuditEvent(
+                    pkg = currentPkg,
+                    categoryKey = "telephony_sim",
+                    requestedPath = "Telephony • SIM ICCID Spoofed",
+                    actionName = "IDENTITY_SPOOFED",
+                    operation = "TELEPHONY"
+                )
+            }
+        }
+        for (targetName in telephonyTargets) {
+            val targetCls = XposedHelpers.findClassIfExists(targetName, lpparam.classLoader) ?: continue
+            for (m in listOf(
+                "getSimSerialNumber", "getSimSerialNumberForSubscriber",
+                "getIccSerialNumber", "getIccSerialNumberForSubscriber", "getIccId"
+            )) {
+                try {
+                    XposedBridge.hookAllMethods(targetCls, m, iccidHook)
+                } catch (_: Throwable) {}
+            }
+        }
 
         try {
             XposedBridge.hookAllMethods(
@@ -697,49 +755,122 @@ object DeviceIdentitySpoofHook {
         } catch (_: Throwable) {}
 
         // Phone number protection (getLine1Number / getMsisdn) -> empty string so apps can't harvest phone number
-        for (m in listOf("getLine1Number", "getMsisdn")) {
-            try {
-                XposedBridge.hookAllMethods(
-                    tmCls,
-                    m,
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (rule.isIdentitySpoofed) {
-                                param.result = ""
-                                reportAuditEvent(
-                                    pkg = currentPkg,
-                                    categoryKey = "phone_number",
-                                    requestedPath = "Telephony • Phone Number Hidden ($m)",
-                                    actionName = "SPOOFED_EMPTY",
-                                    operation = "TELEPHONY"
-                                )
+        for (m in listOf("getLine1Number", "getLine1NumberForDisplay", "getLine1NumberForSubscriber", "getMsisdn")) {
+            for (targetName in listOf("android.telephony.TelephonyManager", "com.android.internal.telephony.IPhoneSubInfo\$Stub\$Proxy")) {
+                val targetCls = XposedHelpers.findClassIfExists(targetName, lpparam.classLoader) ?: continue
+                try {
+                    XposedBridge.hookAllMethods(
+                        targetCls,
+                        m,
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                                if (rule.isIdentitySpoofed) {
+                                    param.result = ""
+                                    reportAuditEvent(
+                                        pkg = currentPkg,
+                                        categoryKey = "phone_number",
+                                        requestedPath = "Telephony • Phone Number Hidden ($m)",
+                                        actionName = "SPOOFED_EMPTY",
+                                        operation = "TELEPHONY"
+                                    )
+                                }
                             }
                         }
-                    }
-                )
-            } catch (_: Throwable) {}
+                    )
+                } catch (_: Throwable) {}
+            }
         }
 
-        // SubscriptionInfo protection
+        // SubscriptionInfo & SIM State Carrier Alignment
         try {
             val subInfoCls = XposedHelpers.findClassIfExists("android.telephony.SubscriptionInfo", lpparam.classLoader)
             if (subInfoCls != null) {
                 XposedBridge.hookAllMethods(
                     subInfoCls,
-                    "getIccId",
+                    "getCarrierName",
                     object : XC_MethodHook() {
                         override fun beforeHookedMethod(param: MethodHookParam) {
                             val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (rule.isIdentitySpoofed) param.result = "89000000000000000000"
+                            if (rule.isIdentitySpoofed && rule.carrierName.isNotBlank()) {
+                                param.result = rule.carrierName
+                            }
                         }
                     }
                 )
+                XposedBridge.hookAllMethods(
+                    subInfoCls,
+                    "getCountryIso",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                            if (rule.isIdentitySpoofed && rule.spoofNetworkCountryIso.isNotBlank()) {
+                                param.result = rule.spoofNetworkCountryIso.lowercase(Locale.ROOT)
+                            }
+                        }
+                    }
+                )
+                for (m in listOf("getMccString", "getMncString", "getMcc", "getMnc")) {
+                    XposedBridge.hookAllMethods(
+                        subInfoCls,
+                        m,
+                        object : XC_MethodHook() {
+                            override fun beforeHookedMethod(param: MethodHookParam) {
+                                val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                                if (!rule.isIdentitySpoofed) return
+                                val op = rule.spoofNetworkOperatorNumeric.ifBlank { rule.simOperator }
+                                val (mcc, mnc) = DeviceSpoofConsistency.splitMccMnc(op)
+                                if (mcc.isEmpty()) return
+                                param.result = when (m) {
+                                    "getMccString" -> mcc
+                                    "getMncString" -> mnc
+                                    "getMcc" -> mcc.toIntOrNull() ?: 0
+                                    "getMnc" -> mnc.toIntOrNull() ?: 0
+                                    else -> return
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+        } catch (_: Throwable) {}
+
+        // CarrierConfigManager PersistableBundle overlay (Guise/Nrfr parity)
+        try {
+            val ccmCls = XposedHelpers.findClassIfExists("android.telephony.CarrierConfigManager", lpparam.classLoader)
+            if (ccmCls != null) {
+                val ccmHook = object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val original = param.result as? PersistableBundle ?: return
+                        if (original.isEmpty) return
+                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                        if (!rule.isIdentitySpoofed) return
+                        val country = rule.spoofNetworkCountryIso.trim().lowercase(Locale.ROOT)
+                        val name = rule.carrierName.trim()
+                        if (country.isBlank() && name.isBlank()) return
+                        val requested = param.args.firstOrNull { it is Array<*> } as? Array<*>
+                        fun includes(key: String) = requested == null || key in requested
+                        param.result = PersistableBundle(original).apply {
+                            if (country.isNotBlank() && includes("sim_country_iso_override_string")) {
+                                putString("sim_country_iso_override_string", country)
+                            }
+                            if (name.isNotBlank()) {
+                                if (includes("carrier_name_override_bool")) putBoolean("carrier_name_override_bool", true)
+                                if (includes("carrier_name_string")) putString("carrier_name_string", name)
+                            }
+                        }
+                    }
+                }
+                for (m in listOf("getConfig", "getConfigForSubId")) {
+                    try {
+                        XposedBridge.hookAllMethods(ccmCls, m, ccmHook)
+                    } catch (_: Throwable) {}
+                }
             }
         } catch (_: Throwable) {}
 
         // Carrier Name & SIM Operator
-        for (m in listOf("getNetworkOperatorName", "getSimOperatorName")) {
+        for (m in listOf("getNetworkOperatorName", "getSimOperatorName", "getSimOperatorNameForPhone")) {
             try {
                 XposedBridge.hookAllMethods(
                     tmCls,
@@ -753,7 +884,7 @@ object DeviceIdentitySpoofHook {
                 )
             } catch (_: Throwable) {}
         }
-        for (m in listOf("getNetworkOperator", "getSimOperator")) {
+        for (m in listOf("getNetworkOperator", "getNetworkOperatorForPhone", "getSimOperator", "getSimOperatorNumeric", "getSimOperatorNumericForPhone")) {
             try {
                 XposedBridge.hookAllMethods(
                     tmCls,
@@ -770,6 +901,32 @@ object DeviceIdentitySpoofHook {
                 )
             } catch (_: Throwable) {}
         }
+        try {
+            XposedBridge.hookAllMethods(
+                tmCls,
+                "getSimState",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                        if (rule.isIdentitySpoofed && rule.carrierName.isNotBlank()) {
+                            param.result = TelephonyManager.SIM_STATE_READY
+                        }
+                    }
+                }
+            )
+            XposedBridge.hookAllMethods(
+                tmCls,
+                "hasIccCard",
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                        if (rule.isIdentitySpoofed && rule.carrierName.isNotBlank()) {
+                            param.result = true
+                        }
+                    }
+                }
+            )
+        } catch (_: Throwable) {}
 
         // Mobile Data Network Type (5G NR / 4G LTE)
         for (m in listOf("getDataNetworkType", "getNetworkType")) {
@@ -1039,7 +1196,7 @@ object DeviceIdentitySpoofHook {
             )
         } catch (_: Throwable) {}
 
-        // 2. BluetoothAdapter.getAddress
+        // 2. BluetoothAdapter.getAddress (unicast-validated MAC)
         try {
             XposedBridge.hookAllMethods(
                 BluetoothAdapter::class.java,
@@ -1047,13 +1204,15 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed && rule.macAddress.isNotBlank()) param.result = rule.macAddress
+                        if (rule.isIdentitySpoofed && rule.macAddress.isNotBlank()) {
+                            param.result = DeviceSpoofConsistency.sanitizeUnicastMac(rule.macAddress)
+                        }
                     }
                 }
             )
         } catch (_: Throwable) {}
 
-        // 3. NetworkInterface.getHardwareAddress
+        // 3. NetworkInterface.getHardwareAddress (only spoof wlan/wifi/eth NICs so loopback stays intact)
         try {
             XposedBridge.hookAllMethods(
                 NetworkInterface::class.java,
@@ -1062,7 +1221,13 @@ object DeviceIdentitySpoofHook {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
                         if (rule.isIdentitySpoofed && rule.macAddress.isNotBlank()) {
-                            val parts = rule.macAddress.split(":")
+                            val iface = param.thisObject as? NetworkInterface
+                            val ifaceName = iface?.name?.lowercase(Locale.ROOT).orEmpty()
+                            if (ifaceName.isNotEmpty() && !ifaceName.startsWith("wlan") && !ifaceName.startsWith("wifi") && !ifaceName.startsWith("eth")) {
+                                return
+                            }
+                            val validMac = DeviceSpoofConsistency.sanitizeUnicastMac(rule.macAddress)
+                            val parts = validMac.split(":")
                             if (parts.size == 6) {
                                 param.result = ByteArray(6) { idx ->
                                     parts[idx].toIntOrNull(16)?.toByte() ?: 0x02.toByte()
@@ -1607,7 +1772,7 @@ object DeviceIdentitySpoofHook {
             }
         } catch (_: Throwable) {}
 
-        // 4. Fake Battery Level & Charging State
+        // 4. Fake Battery Level & Charging State (BatteryManager + sticky ACTION_BATTERY_CHANGED Intent)
         try {
             XposedBridge.hookAllMethods(
                 BatteryManager::class.java,
@@ -1618,13 +1783,61 @@ object DeviceIdentitySpoofHook {
                         if (!rule.fakeBatteryEnabled) return
                         val id = param.args.firstOrNull() as? Int ?: return
                         when (id) {
-                            BatteryManager.BATTERY_PROPERTY_CAPACITY -> param.result = rule.fakeBatteryLevel
+                            BatteryManager.BATTERY_PROPERTY_CAPACITY -> param.result = rule.fakeBatteryLevel.coerceIn(1, 100)
                             BatteryManager.BATTERY_PROPERTY_STATUS -> param.result = BatteryManager.BATTERY_STATUS_CHARGING
                             BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER -> param.result = 3500000
                         }
                     }
                 }
             )
+            XposedBridge.hookAllMethods(
+                BatteryManager::class.java,
+                "queryProperty",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                        if (!rule.fakeBatteryEnabled) return
+                        val id = param.args.firstOrNull() as? Int ?: return
+                        if (id == BatteryManager.BATTERY_PROPERTY_CAPACITY && param.result is Long) {
+                            param.result = rule.fakeBatteryLevel.coerceIn(1, 100).toLong()
+                        }
+                    }
+                }
+            )
+            val ctxImplCls = XposedHelpers.findClassIfExists("android.app.ContextImpl", lpparam.classLoader)
+            if (ctxImplCls != null) {
+                XposedBridge.hookAllMethods(
+                    ctxImplCls,
+                    "registerReceiverInternal",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val original = param.result as? Intent ?: return
+                            if (original.action != Intent.ACTION_BATTERY_CHANGED) return
+                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                            if (rule.fakeBatteryEnabled) {
+                                param.result = original.withSpoofedBatteryLevel(rule.fakeBatteryLevel)
+                            }
+                        }
+                    }
+                )
+            }
+            val dispCls = XposedHelpers.findClassIfExists("android.app.LoadedApk\$ReceiverDispatcher", lpparam.classLoader)
+            if (dispCls != null) {
+                XposedBridge.hookAllMethods(
+                    dispCls,
+                    "performReceive",
+                    object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            val original = param.args.firstOrNull() as? Intent ?: return
+                            if (original.action != Intent.ACTION_BATTERY_CHANGED) return
+                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
+                            if (rule.fakeBatteryEnabled) {
+                                param.args[0] = original.withSpoofedBatteryLevel(rule.fakeBatteryLevel)
+                            }
+                        }
+                    }
+                )
+            }
         } catch (_: Throwable) {}
 
         // 5. Network Kill Switch & Per-App VPN/Proxy Gate (V2Ray / SOCKS5 / HTTP)

@@ -1,7 +1,9 @@
 package com.hollow.app.isolation.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -9,22 +11,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hollow.app.ui.theme.JakartaFontFamily
+import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
 
 @Composable
 fun NativeSectionHeader(title: String) {
     val scheme = MaterialTheme.colorScheme
     Text(
         text = title,
-        style = MaterialTheme.typography.labelMedium,
-        color = scheme.onSurfaceVariant
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        color = scheme.primary,
+        modifier = Modifier.padding(horizontal = 4.dp)
     )
 }
 
@@ -43,12 +44,12 @@ fun NativeSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.titleSmall,
                 color = scheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -79,25 +80,33 @@ fun NativeInputField(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = scheme.onSurfaceVariant,
-            modifier = Modifier.width(116.dp)
+            modifier = Modifier.width(110.dp)
         )
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = scheme.onSurface,
-                fontWeight = FontWeight.Medium
-            ),
-            cursorBrush = SolidColor(scheme.onSurface),
-            modifier = Modifier.weight(1f)
-        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = scheme.onSurface,
+                    fontWeight = FontWeight.Medium
+                ),
+                cursorBrush = SolidColor(scheme.primary),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -113,7 +122,7 @@ fun NativeIdentifierRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -121,17 +130,17 @@ fun NativeIdentifierRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Medium,
                     color = scheme.onSurface
                 ),
-                cursorBrush = SolidColor(scheme.onSurface),
+                cursorBrush = SolidColor(scheme.primary),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -142,7 +151,7 @@ fun NativeIdentifierRow(
             Icon(
                 imageVector = Icons.Default.Refresh,
                 contentDescription = "Randomize $label",
-                tint = scheme.onSurfaceVariant,
+                tint = scheme.primary,
                 modifier = Modifier.size(18.dp)
             )
         }

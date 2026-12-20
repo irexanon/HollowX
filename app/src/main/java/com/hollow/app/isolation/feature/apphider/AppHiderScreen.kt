@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +108,7 @@ import com.hollow.app.isolation.ui.components.HollowScreenHeader
 import com.hollow.app.isolation.ui.components.m3eSpringPress
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
 import com.hollow.app.isolation.ui.components.rememberConnectedPillShape
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.ui.theme.groupedRowShape
 
@@ -272,7 +276,7 @@ fun AppHiderScreen(
                             containerColor = scheme.primary,
                             contentColor = scheme.onPrimary
                         ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("btn_add_stealth_apps")
@@ -284,7 +288,7 @@ fun AppHiderScreen(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Add Apps",
+                            text = "Add",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -299,7 +303,7 @@ fun AppHiderScreen(
                             containerColor = scheme.surfaceContainerHigh,
                             contentColor = scheme.onSurface
                         ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
@@ -485,7 +489,10 @@ fun AppHiderScreen(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
+        val listState = rememberLazyListState()
+
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -609,7 +616,8 @@ fun AppHiderScreen(
                             isBottom = index == displayedApps.lastIndex
                         ),
                         onConfigure = { selectedAppForStealth = appInfo },
-                        onLaunch = { viewModel.launchAppFromHollow(appInfo) }
+                        onLaunch = { viewModel.launchAppFromHollow(appInfo) },
+                        modifier = Modifier.staggerIn(index, listState)
                     )
                 }
             }
@@ -647,19 +655,23 @@ private fun StealthAppCard(
     appInfo: InstalledAppInfo,
     shape: Shape,
     onConfigure: () -> Unit,
-    onLaunch: () -> Unit
+    onLaunch: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val isActive = (appInfo.isHiddenOrDisguised && appInfo.launcherVisibilityMode != LauncherVisibilityMode.VISIBLE) ||
             appInfo.hideFromPlayStore
+    val containerColor = if (isActive) {
+        lerp(scheme.primaryContainer, scheme.surfaceContainerLow, 0.58f)
+    } else {
+        scheme.surfaceContainerLow
+    }
 
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActive) scheme.surfaceContainerHigh else scheme.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable { onConfigure() }
@@ -668,7 +680,7 @@ private fun StealthAppCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
             val customPreviewBitmap: ImageBitmap? = remember(appInfo.instanceKey, appInfo.customIconBase64) {
                 decodeBase64ToImageBitmap(appInfo.customIconBase64)
@@ -785,56 +797,60 @@ private fun StealthAppCard(
             }
 
             if (isActive) {
-                FilledTonalButton(
+                IconButton(
                     onClick = onLaunch,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = scheme.surface,
-                        contentColor = scheme.primary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .padding(end = 4.dp)
                         .testTag("btn_launch_${appInfo.instanceKey}")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Launch ${appInfo.appName}",
-                        tint = scheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Open",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = scheme.primary
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Launch ${appInfo.appName}",
+                            tint = scheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
-            FilledTonalButton(
-                onClick = onConfigure,
+            Surface(
+                color = if (isActive) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                contentColor = if (isActive) scheme.onPrimaryContainer else scheme.onSurface,
                 shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(50))
+                    .clickable { onConfigure() }
             ) {
-                Icon(
-                    imageVector = Icons.Default.Tune,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (isActive) {
-                        if (appInfo.launcherVisibilityMode == LauncherVisibilityMode.VISIBLE && appInfo.hideFromPlayStore) {
-                            "Play Store"
-                        } else {
-                            appInfo.launcherVisibilityMode.badge
-                        }
-                    } else "Set",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isActive) {
+                            if (appInfo.launcherVisibilityMode == LauncherVisibilityMode.VISIBLE && appInfo.hideFromPlayStore) {
+                                "Play"
+                            } else {
+                                appInfo.launcherVisibilityMode.badge
+                            }
+                        } else "Set",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -2101,8 +2117,9 @@ private fun OxygenOsWorkStealthCard(
     var isExpanded by remember { mutableStateOf(false) }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -2228,8 +2245,9 @@ private fun ClonedAppsStealthCard(
     var isExpanded by remember { mutableStateOf(false) }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()

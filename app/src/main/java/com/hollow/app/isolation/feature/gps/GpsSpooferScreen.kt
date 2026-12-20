@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,7 +80,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.ui.components.HollowScreenHeader
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
+import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
+import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
 import com.hollow.app.ui.theme.StatusActiveGreen
 import com.hollow.app.ui.theme.StatusErrorContainer
 import com.hollow.app.ui.theme.StatusErrorRed
@@ -164,28 +167,26 @@ fun GpsSpooferScreen(
             backTestTag = "gps_spoofer_back_button",
             actions = {
                 if (!showAllAppsMode) {
-                    FilledTonalButton(
+                    IconButton(
                         onClick = { showQuickTeleportDialog = true },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = scheme.surfaceContainerHigh,
-                            contentColor = scheme.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("btn_teleport_all")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Public,
-                            contentDescription = "Global Teleport",
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Global",
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surfaceContainerHigh)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = "Global Teleport",
+                                tint = scheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     Button(
                         onClick = { showAllAppsMode = true },
@@ -194,7 +195,7 @@ fun GpsSpooferScreen(
                             containerColor = scheme.primary,
                             contentColor = scheme.onPrimary
                         ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("btn_add_gps_app")
@@ -367,7 +368,9 @@ fun GpsSpooferScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 24.dp)
@@ -379,6 +382,7 @@ fun GpsSpooferScreen(
                             isTop = index == 0,
                             isBottom = index == displayedApps.lastIndex
                         ),
+                        modifier = Modifier.staggerIn(index, listState),
                         onToggle = { enabled -> viewModel.toggleAppGps(appInfo, enabled) },
                         onConfigure = { editingAppKey = appInfo.instanceKey }
                     )
@@ -426,17 +430,18 @@ fun GpsSpooferScreen(
 private fun GpsAppItemRow(
     appInfo: InstalledAppInfo,
     shape: Shape,
+    modifier: Modifier = Modifier,
     onToggle: (Boolean) -> Unit,
     onConfigure: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (appInfo.spoofLocationEnabled) scheme.surfaceContainerHigh else scheme.surface
+            containerColor = if (appInfo.spoofLocationEnabled) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
         ),
         shape = shape,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .clickable { onConfigure() }
@@ -446,7 +451,7 @@ private fun GpsAppItemRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             val iconBitmap = rememberAppIconBitmap(appInfo.packageName, appInfo.icon, 84, appInfo.userId)
             if (iconBitmap != null) {
@@ -454,14 +459,14 @@ private fun GpsAppItemRow(
                     bitmap = iconBitmap,
                     contentDescription = appInfo.appName,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                 )
             } else {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(scheme.surfaceContainerHigh)
                 ) {
@@ -469,12 +474,12 @@ private fun GpsAppItemRow(
                         imageVector = Icons.Default.GpsFixed,
                         contentDescription = null,
                         tint = scheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -520,7 +525,7 @@ private fun GpsAppItemRow(
                         Text(
                             text = "${appInfo.spoofLatitude}, ${appInfo.spoofLongitude}",
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = StatusActiveGreen,
