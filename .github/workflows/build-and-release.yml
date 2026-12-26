@@ -116,8 +116,8 @@ jobs:
 
             ### What's New in v2.3.0
             - **Monochrome AMOLED & Darker Carbon Theme:** Pure `#000000` AMOLED canvas on OLED displays with `#080809` dark carbon fallback on non-AMOLED panels, bundled `Plus Jakarta Sans` & `JetBrains Mono` typography, and crisp high-contrast surfaces
-            - **HFW-Inspired Physics Motion & Refreshed UI:** Staggered list entrances, tactile spring press detents, count-up hero tiles, compact non-overlapping cards, and restored `"Your Privacy, Your Rules"` banner
-            - **Guise-Grade Identity Spoofing Consistency:** Consistent `Build`/`SystemProperties`, unicast MAC & interface scoping, Luhn-valid cross-API IMEI/MEID/TAC/IMSI/ICCID, synced `SubscriptionInfo`/`CarrierConfigManager`, `Settings.Secure.LOCATION_MODE`, and sticky battery broadcast spoofing
+            - **Fluid Physics Motion & Refreshed UI:** Staggered list entrances, tactile spring press detents, count-up hero tiles, compact non-overlapping cards, and restored `"Your Privacy, Your Rules"` banner
+            - **Deep Identity Spoofing Consistency:** Consistent `Build`/`SystemProperties`, unicast MAC & interface scoping, Luhn-valid cross-API IMEI/MEID/TAC/IMSI/ICCID, synced `SubscriptionInfo`/`CarrierConfigManager`, `Settings.Secure.LOCATION_MODE`, and sticky battery broadcast spoofing
             - **Instant Cold-Start Configured Apps:** Synthesizes configured hidden & spoofed apps immediately on startup so enabled apps never appear delayed or empty
             - **Streamlined Settings:** Unified `"Hide & disguise HollowX"` configuration, first-launch-only onboarding guide, and clean `"Backup & restore"` workflow
 
