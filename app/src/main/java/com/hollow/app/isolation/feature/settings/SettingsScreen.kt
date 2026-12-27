@@ -98,6 +98,9 @@ fun SettingsScreen(
     var showPinDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    val allApps by viewModel.allInstalledApps.collectAsState()
+    val configuredAppCount = remember(allApps) { allApps.count { it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled || it.preLaunchGuardEnabled || it.isHiddenOrDisguised } }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
@@ -232,6 +235,15 @@ fun SettingsScreen(
                 }
                 add {
                     SolidSettingsActionCard(
+                        icon = Icons.Default.Shield,
+                        title = "Hook health & diagnostics",
+                        subtitle = "LSPosed / libxposed status, updater cert pinning & Zero-PII report.",
+                        onClick = { showDiagnosticsDialog = true },
+                        testTag = "card_hook_diagnostics"
+                    )
+                }
+                add {
+                    SolidSettingsActionCard(
                         icon = Icons.Default.Info,
                         title = "About",
                         subtitle = "Version ${BuildConfig.VERSION_NAME}",
@@ -296,6 +308,14 @@ fun SettingsScreen(
             onDismiss = { showUpdateDialog = false },
             onRetry = { viewModel.checkGithubAppUpdate() },
             onDownloadAndInstall = { info -> viewModel.downloadAndInstallGithubUpdate(info) }
+        )
+    }
+
+    // Dialog 5b: Hook Health & Zero-PII Diagnostics
+    if (showDiagnosticsDialog) {
+        HookDiagnosticsDialog(
+            configuredAppCount = configuredAppCount,
+            onDismiss = { showDiagnosticsDialog = false }
         )
     }
 

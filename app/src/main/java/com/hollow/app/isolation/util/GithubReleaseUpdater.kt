@@ -2,6 +2,8 @@ package com.hollow.app.isolation.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.hollow.app.BuildConfig
@@ -48,6 +50,109 @@ object GithubReleaseUpdater {
     private const val LATEST_API_URL = "https://api.github.com/repos/$PUBLIC_REPO_SLUG/releases/latest"
 
     private val SHA256_REGEX = Regex("\\b([0-9a-fA-F]{64})\\b")
+
+    /**
+     * Ordered HTTPS download mirror prefixes used ONLY as fallback if direct GitHub download
+     * fails. Every downloaded APK is locally verified via SHA-256 checksum (when published)
+     * AND strict signing-certificate self-match against the currently installed HollowX APK,
+     * so an untrusted mirror can never substitute a tampered binary.
+     */
+    internal val DOWNLOAD_MIRROR_PREFIXES: List<String> = listOf(
+        "https://ghfast.top/",
+        "https://gh-proxy.com/"
+    )
+
+    internal fun buildDownloadCandidateUrls(directUrl: String): List<String> {
+        val clean = directUrl.trim()
+        if (clean.isBlank()) return emptyList()
+        val parsed = runCatching { URL(clean) }.getOrNull() ?: return emptyList()
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return emptyList()
+        val out = LinkedHashSet<String>()
+        out.add(clean)
+        val host = parsed.host.lowercase()
+        if (host == "github.com" || host == "objects.githubusercontent.com") {
+            for (prefix in DOWNLOAD_MIRROR_PREFIXES) {
+                val mirrorUrl = prefix + clean
+                val mp = runCatching { URL(mirrorUrl) }.getOrNull()
+                if (mp != null && mp.protocol.equals("https", ignoreCase = true)) {
+                    out.add(mirrorUrl)
+                }
+            }
+        }
+        return out.toList()
+    }
+
+    internal fun sha256BytesHex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun extractSignerSha256Digests(packageInfo: PackageInfo?): Set<String> {
+        if (packageInfo == null) return emptySet()
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = packageInfo.signingInfo
+            if (info != null) {
+                if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+            } else {
+                packageInfo.signatures
+            }
+        } else {
+            packageInfo.signatures
+        }
+        if (signatures.isNullOrEmpty()) return emptySet()
+        return signatures.mapNotNull { sig ->
+            runCatching { sha256BytesHex(sig.toByteArray()) }.getOrNull()
+        }.toSet()
+    }
+
+    internal fun doSignerDigestsMatch(
+        installedDigests: Set<String>,
+        candidateDigests: Set<String>
+    ): Boolean {
+        if (installedDigests.isEmpty() || candidateDigests.isEmpty()) return false
+        return installedDigests == candidateDigests
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun getInstalledSignerDigests(context: Context): Set<String> {
+        val pm = context.packageManager
+        val pkgInfo = runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                )
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                else -> pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+            }
+        }.getOrNull()
+        return extractSignerSha256Digests(pkgInfo)
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun verifyApkSigningCertMatchesSelf(context: Context, apkFile: File): Boolean {
+        val installedDigests = getInstalledSignerDigests(context)
+        val pm = context.packageManager
+        val archiveInfo = runCatching {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> pm.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                )
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> pm.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                else -> pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+            }
+        }.getOrNull()
+        val candidateDigests = extractSignerSha256Digests(archiveInfo)
+        return doSignerDigestsMatch(installedDigests, candidateDigests)
+    }
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME
 
@@ -250,47 +355,64 @@ object GithubReleaseUpdater {
             if (outFile.exists()) outFile.delete()
 
             val sidecarSha = if (info.apkSha256Url.isNotBlank()) {
-                fetchSha256Sidecar(info.apkSha256Url, safeFileName)
-                    ?: throw SecurityException("Release SHA-256 checksum asset could not be verified")
+                buildDownloadCandidateUrls(info.apkSha256Url).firstNotNullOfOrNull { cand ->
+                    runCatching { fetchSha256Sidecar(cand, safeFileName) }.getOrNull()
+                } ?: throw SecurityException("Release SHA-256 checksum asset could not be verified")
             } else {
                 info.expectedSha256.takeIf { it.length == 64 }
             }
 
-            val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "HollowX-Android/${BuildConfig.VERSION_NAME}")
-            }
-
-            try {
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("Download failed with HTTP $code")
+            val candidates = buildDownloadCandidateUrls(downloadUrl)
+            var lastError: Throwable? = null
+            var downloadedOk = false
+            for (candidateUrl in candidates) {
+                val candParsed = URL(candidateUrl)
+                if (!candParsed.protocol.equals("https", ignoreCase = true)) continue
+                if (outFile.exists()) outFile.delete()
+                val conn = (candParsed.openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 12_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "HollowX-Android/${BuildConfig.VERSION_NAME}")
                 }
-                val totalBytes = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        var downloaded = 0L
-                        var read: Int
-                        var lastReported = -1
-                        while (input.read(buffer).also { read = it } != -1) {
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            if (totalBytes > 0) {
-                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                if (pct != lastReported) {
-                                    lastReported = pct
-                                    onProgress(pct)
+                try {
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        lastError = IllegalStateException("Download failed with HTTP $code")
+                        continue
+                    }
+                    val totalBytes = conn.contentLengthLong.takeIf { it > 0 } ?: info.apkSizeBytes
+                    conn.inputStream.use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var downloaded = 0L
+                            var read: Int
+                            var lastReported = -1
+                            while (input.read(buffer).also { read = it } != -1) {
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (totalBytes > 0) {
+                                    val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                    if (pct != lastReported) {
+                                        lastReported = pct
+                                        onProgress(pct)
+                                    }
                                 }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
+                    downloadedOk = true
+                    break
+                } catch (e: Throwable) {
+                    lastError = e
+                } finally {
+                    conn.disconnect()
                 }
-            } finally {
-                conn.disconnect()
+            }
+            if (!downloadedOk) {
+                if (outFile.exists()) outFile.delete()
+                throw (lastError ?: IllegalStateException("All update download mirrors failed"))
             }
 
             if (sidecarSha != null) {
@@ -313,6 +435,10 @@ object GithubReleaseUpdater {
             if (archiveInfo == null || archiveInfo.packageName != context.packageName) {
                 outFile.delete()
                 throw SecurityException("Downloaded APK package mismatch or corrupted archive")
+            }
+            if (!verifyApkSigningCertMatchesSelf(context, outFile)) {
+                outFile.delete()
+                throw SecurityException("APK signing certificate mismatch — installation blocked")
             }
 
             if (MountManager.isRootAvailable()) {

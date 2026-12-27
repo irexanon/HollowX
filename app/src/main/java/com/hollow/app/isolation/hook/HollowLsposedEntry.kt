@@ -3,6 +3,8 @@ package com.hollow.app.isolation.hook
 import android.util.Log
 import com.hollow.app.isolation.model.DeviceSpoofConsistency
 import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.util.HookHealthDiagnostics
+import com.hollow.app.isolation.util.HookHealthDiagnostics.HookGroup
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.IXposedHookZygoteInit
 import de.robv.android.xposed.XC_MethodHook
@@ -135,14 +137,20 @@ class HollowLsposedEntry : IXposedHookLoadPackage, IXposedHookZygoteInit {
                         }
                     }
                 )
-            } catch (_: Throwable) {}
+                HookHealthDiagnostics.recordApplied(HookGroup.SELF_BRIDGE)
+            } catch (t: Throwable) {
+                HookHealthDiagnostics.recordFailure(HookGroup.SELF_BRIDGE, t)
+            }
             return
         }
 
         // 2. Attach System-Wide App Hider, Work Profile Badge Suppressor & Custom Disguise
         try {
             SystemStealthHook.attachForPackage(lpparam, pkg, xSharedPrefs)
-        } catch (_: Throwable) {}
+            HookHealthDiagnostics.recordApplied(HookGroup.SYSTEM_STEALTH)
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.SYSTEM_STEALTH, t)
+        }
 
         // Strictly block app-level identity hooks from attaching inside system_server,
         // SystemUI, Home Launchers, shared UID 1000 sub-packages, or core system packages.
@@ -167,6 +175,9 @@ class HollowLsposedEntry : IXposedHookLoadPackage, IXposedHookZygoteInit {
         // 4. Attach Per-App Device Identity & Privacy Spoofing hooks ONLY for active apps
         try {
             DeviceIdentitySpoofHook.attachForPackage(lpparam, pkg, xSharedPrefs)
-        } catch (_: Throwable) {}
+            HookHealthDiagnostics.recordApplied(HookGroup.DEVICE_IDENTITY)
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.DEVICE_IDENTITY, t)
+        }
     }
 }

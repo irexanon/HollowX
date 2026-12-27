@@ -33,6 +33,8 @@ import android.view.WindowManager
 import android.webkit.WebSettings
 import com.hollow.app.isolation.model.DeviceSpoofConsistency
 import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.util.HookHealthDiagnostics
+import com.hollow.app.isolation.util.HookHealthDiagnostics.HookGroup
 import com.hollow.app.isolation.model.withSpoofedBatteryLevel
 import java.util.Locale
 import java.util.TimeZone
@@ -192,14 +194,19 @@ object DeviceIdentitySpoofHook {
         applyBuildStaticFieldsOnce(rule)
 
         // Attach fail-closed Pre-Launch Guard early so blocked environments never render UI
-        PreLaunchEnvironmentGuard.attach(
-            currentPkg = currentPkg,
-            xSharedPrefs = xSharedPrefs,
-            ruleLookup = ::getRuleForPackage,
-            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
-                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
-            }
-        )
+        try {
+            PreLaunchEnvironmentGuard.attach(
+                currentPkg = currentPkg,
+                xSharedPrefs = xSharedPrefs,
+                ruleLookup = ::getRuleForPackage,
+                auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                    reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
+                }
+            )
+            HookHealthDiagnostics.recordApplied(HookGroup.PRE_LAUNCH_GUARD)
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.PRE_LAUNCH_GUARD, t)
+        }
 
         attachSettingsAndSystemPropertiesHooks(lpparam, currentPkg, xSharedPrefs)
         attachTelephonyAndHardwareHooks(lpparam, currentPkg, xSharedPrefs)
@@ -207,16 +214,21 @@ object DeviceIdentitySpoofHook {
         attachDrmGsfAndAdIdHooks(lpparam, currentPkg, xSharedPrefs)
         attachPrivacyShieldHooks(lpparam, currentPkg, xSharedPrefs)
         attachLocationMockHooks(lpparam, currentPkg, xSharedPrefs)
-        EnvironmentParityHooks.attach(
-            lpparam = lpparam,
-            currentPkg = currentPkg,
-            xSharedPrefs = xSharedPrefs,
-            ruleLookup = ::getRuleForPackage,
-            timezoneResolver = ::resolveEffectiveTimezoneId,
-            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
-                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
-            }
-        )
+        try {
+            EnvironmentParityHooks.attach(
+                lpparam = lpparam,
+                currentPkg = currentPkg,
+                xSharedPrefs = xSharedPrefs,
+                ruleLookup = ::getRuleForPackage,
+                timezoneResolver = ::resolveEffectiveTimezoneId,
+                auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                    reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
+                }
+            )
+            HookHealthDiagnostics.recordApplied(HookGroup.ENVIRONMENT_PARITY)
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.ENVIRONMENT_PARITY, t)
+        }
         attachAppClonerPrivacyHooks(lpparam, currentPkg, xSharedPrefs)
         attachDigitalFootprintHooks(lpparam, currentPkg, xSharedPrefs)
         attachDeadmanSwitchHooks(lpparam, currentPkg, xSharedPrefs)
@@ -1582,15 +1594,20 @@ object DeviceIdentitySpoofHook {
         currentPkg: String,
         xSharedPrefs: XSharedPreferences?
     ) {
-        LocationParityHooks.attach(
-            lpparam = lpparam,
-            currentPkg = currentPkg,
-            xSharedPrefs = xSharedPrefs,
-            ruleLookup = ::getRuleForPackage,
-            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
-                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
-            }
-        )
+        try {
+            LocationParityHooks.attach(
+                lpparam = lpparam,
+                currentPkg = currentPkg,
+                xSharedPrefs = xSharedPrefs,
+                ruleLookup = ::getRuleForPackage,
+                auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                    reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
+                }
+            )
+            HookHealthDiagnostics.recordApplied(HookGroup.LOCATION_PARITY)
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.LOCATION_PARITY, t)
+        }
     }
 
     @Suppress("UNUSED_PARAMETER")
