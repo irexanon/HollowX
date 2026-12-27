@@ -16,6 +16,16 @@ android {
     versionName = "2.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+  }
+
+  ndkVersion = "28.2.13676358"
+  externalNativeBuild {
+    ndkBuild {
+      path = file("src/main/jni/Android.mk")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

@@ -12,6 +12,9 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.LocaleList
 import android.os.SystemClock
+import android.system.Os
+import android.webkit.WebView
+import java.net.URLConnection
 import com.hollow.app.isolation.model.DeviceSpoofConsistency
 import com.hollow.app.isolation.model.IsolationRuleManager
 import de.robv.android.xposed.XC_MethodHook
@@ -55,6 +58,7 @@ internal object EnvironmentParityHooks {
         attachLocaleAndConfigParityHooks(lpparam, currentPkg, xSharedPrefs, ruleLookup)
         attachWifiScanSanitizationHooks(currentPkg, xSharedPrefs, ruleLookup, auditReporter)
         attachHttpProxyConcealmentHooks(currentPkg, xSharedPrefs, ruleLookup, auditReporter)
+        attachWebViewAndHttpParityHooks(currentPkg, xSharedPrefs, ruleLookup, timezoneResolver)
     }
 
     private fun attachTimeZoneParityHooks(
@@ -456,6 +460,75 @@ internal object EnvironmentParityHooks {
                             }
                         } finally {
                             inPropHook.set(false)
+                        }
+                    }
+                }
+            )
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * Synchronizes POSIX `TZ` env var (for Chromium/V8 `Intl.DateTimeFormat`) and
+     * injects consistent `Accept-Language` headers across WebView.loadUrl and URLConnection.
+     */
+    private fun attachWebViewAndHttpParityHooks(
+        currentPkg: String,
+        xSharedPrefs: XSharedPreferences?,
+        ruleLookup: (String, XSharedPreferences?) -> IsolationRuleManager.IdentitySpoofRule?,
+        timezoneResolver: (IsolationRuleManager.IdentitySpoofRule) -> String?
+    ) {
+        // Sync POSIX TZ immediately for active rule
+        try {
+            val initialRule = ruleLookup(currentPkg, xSharedPrefs)
+            val tz = initialRule?.let { timezoneResolver(it) }
+            if (!tz.isNullOrBlank()) {
+                Os.setenv("TZ", tz.trim(), true)
+            }
+        } catch (_: Throwable) {}
+
+        // 1. WebView.loadUrl(String, Map<String, String>) -> inject Accept-Language matching spoofed locale
+        try {
+            XposedHelpers.findAndHookMethod(
+                WebView::class.java,
+                "loadUrl",
+                String::class.java,
+                Map::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
+                        if (!rule.spoofClientHints && !rule.isIdentitySpoofed) return
+                        val acceptLang = HollowNativeBridge.formatAcceptLanguageHeader(rule.localeTag)
+                        if (acceptLang.isBlank()) return
+                        @Suppress("UNCHECKED_CAST")
+                        val existing = param.args[1] as? Map<String, String>
+                        val merged = LinkedHashMap<String, String>()
+                        if (existing != null) merged.putAll(existing)
+                        val hasLang = merged.keys.any { it.equals("Accept-Language", ignoreCase = true) }
+                        if (!hasLang) {
+                            merged["Accept-Language"] = acceptLang
+                            param.args[1] = merged
+                        }
+                    }
+                }
+            )
+        } catch (_: Throwable) {}
+
+        // 2. URLConnection.setRequestProperty(String, String) -> align Accept-Language
+        try {
+            XposedHelpers.findAndHookMethod(
+                URLConnection::class.java,
+                "setRequestProperty",
+                String::class.java,
+                String::class.java,
+                object : XC_MethodHook() {
+                    override fun beforeHookedMethod(param: MethodHookParam) {
+                        val key = param.args.getOrNull(0) as? String ?: return
+                        if (!key.equals("Accept-Language", ignoreCase = true)) return
+                        val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
+                        if (!rule.spoofClientHints && !rule.isIdentitySpoofed) return
+                        val acceptLang = HollowNativeBridge.formatAcceptLanguageHeader(rule.localeTag)
+                        if (acceptLang.isNotBlank()) {
+                            param.args[1] = acceptLang
                         }
                     }
                 }

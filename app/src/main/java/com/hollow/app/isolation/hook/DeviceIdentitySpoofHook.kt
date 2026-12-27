@@ -193,6 +193,21 @@ object DeviceIdentitySpoofHook {
         // Apply Build static fields immediately if rule is active
         applyBuildStaticFieldsOnce(rule)
 
+        // Activate clean-room native C++17 stealth engine (Bionic props, POSIX TZ, getifaddrs, memfd paths)
+        try {
+            val patched = HollowNativeBridge.applyRuleToNativeRuntime(
+                packageName = currentPkg,
+                rule = rule,
+                hostAndroidRelease = realHostAndroidRelease,
+                effectiveTimezoneId = resolveEffectiveTimezoneId(rule)
+            )
+            if (HollowNativeBridge.isLoaded()) {
+                HookHealthDiagnostics.recordApplied(HookGroup.NATIVE_RUNTIME, patched.coerceAtLeast(1))
+            }
+        } catch (t: Throwable) {
+            HookHealthDiagnostics.recordFailure(HookGroup.NATIVE_RUNTIME, t)
+        }
+
         // Attach fail-closed Pre-Launch Guard early so blocked environments never render UI
         try {
             PreLaunchEnvironmentGuard.attach(

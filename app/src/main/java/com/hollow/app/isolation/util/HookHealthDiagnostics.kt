@@ -3,6 +3,7 @@ package com.hollow.app.isolation.util
 import android.content.Context
 import android.os.Build
 import com.hollow.app.BuildConfig
+import com.hollow.app.isolation.hook.HollowNativeBridge
 import com.hollow.app.isolation.hook.IsoVaultHookBridge
 import com.hollow.app.isolation.mount.MountManager
 import java.text.SimpleDateFormat
@@ -24,7 +25,8 @@ object HookHealthDiagnostics {
         DEVICE_IDENTITY("Device Identity & Telemetry", "Build props, hardware IDs, carrier/SIM, network masking"),
         ENVIRONMENT_PARITY("Environment Parity", "TimeZone, Locale/Configuration, Wi-Fi AP & proxy concealment"),
         LOCATION_PARITY("Location & GNSS Parity", "LocationManager, GNSS satellites, GMS Fused & micro-drift"),
-        PRE_LAUNCH_GUARD("Pre-Launch Environment Guard", "Fail-closed Activity shield against region/TZ/VPN mismatches")
+        PRE_LAUNCH_GUARD("Pre-Launch Environment Guard", "Fail-closed Activity shield against region/TZ/VPN mismatches"),
+        NATIVE_RUNTIME("Native C++ Stealth Engine", "Bionic props, POSIX TZ, getifaddrs VPN filter & memfd virtualization")
     }
 
     enum class GroupHealthState {
@@ -50,6 +52,8 @@ object HookHealthDiagnostics {
         val isProviderAlive: Boolean,
         val rootAvailable: Boolean,
         val updaterCertPinningReady: Boolean,
+        val nativeEngineLoaded: Boolean = false,
+        val nativeEngineAbiVersion: Int = 0,
         val statusSummary: String
     )
 
@@ -144,6 +148,8 @@ object HookHealthDiagnostics {
             isProviderAlive = status.isProviderAlive,
             rootAvailable = rootOk,
             updaterCertPinningReady = certPinReady,
+            nativeEngineLoaded = HollowNativeBridge.ensureLoaded(),
+            nativeEngineAbiVersion = HollowNativeBridge.getAbiVersionSafe(),
             statusSummary = status.summary
         )
     }
@@ -193,6 +199,7 @@ object HookHealthDiagnostics {
             appendLine("libxposed Modern API Host: ${if (runtime.libxposedApiDetected) "Detected (API 100+)" else "Legacy / Compat API 82-93"}")
             appendLine("Root Access: ${if (runtime.rootAvailable) "Available" else "Unavailable"}")
             appendLine("Updater Cert Self-Match Pinning: ${if (runtime.updaterCertPinningReady) "Verified Active" else "Unavailable"}")
+            appendLine("Native C++ Stealth Engine: ${if (runtime.nativeEngineLoaded) "Loaded (ABI v${runtime.nativeEngineAbiVersion})" else "Standby (Java/Kotlin parity active)"}")
             appendLine("Updater HTTPS Endpoints: $mirrorCount (Direct + Failover Mirrors)")
             appendLine("Configured Protected Apps: $configuredAppCount (package names omitted)")
             appendLine("Summary: ${runtime.statusSummary}")

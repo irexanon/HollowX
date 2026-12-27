@@ -202,6 +202,10 @@ fun HookDiagnosticsDialog(
                                     if (info.updaterCertPinningReady) "Active (SHA-256 self-match + multi-mirror)" else "Unavailable"
                                 )
                                 DiagnosticKeyValueRow(
+                                    "Native C++ Engine",
+                                    if (info.nativeEngineLoaded) "libhollow_native.so loaded (ABI v${info.nativeEngineAbiVersion})" else "Standby (Java/Kotlin hooks active)"
+                                )
+                                DiagnosticKeyValueRow(
                                     "Root & Provider IPC",
                                     "Root: ${if (info.rootAvailable) "Yes" else "No"} • IPC: ${if (info.isProviderAlive) "Alive" else "Standby"}"
                                 )

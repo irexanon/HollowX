@@ -37,6 +37,7 @@ class HollowLsposedEntry : IXposedHookLoadPackage, IXposedHookZygoteInit {
         // Do NOT construct XSharedPreferences in initZygote: during early boot / FBE before
         // storage unlocks, a pre-created instance can bind to an unreadable path and block
         // lazy recovery in hooked processes. Each process opens XSharedPreferences lazily.
+        HollowNativeBridge.setModuleApkPath(startupParam?.modulePath)
         Log.i(TAG, "[Hollow] Zygote initialized on LSPosed / Vector.")
     }
 
