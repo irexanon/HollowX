@@ -2,6 +2,12 @@ package com.hollow.app.isolation.model
 
 import android.content.Intent
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.Random
 
 /**
  * Guise-inspired consistency & validation helpers for device identity spoofing.
@@ -126,6 +132,270 @@ object DeviceSpoofConsistency {
             if (index % 2 == 1) (digit * 2).let { if (it > 9) it - 9 else it } else digit
         }.sum()
         return sum % 10 == 0
+    }
+
+    /**
+     * Returns true when [uid] belongs to an Android isolated sandbox process
+     * (`99000..99999`) or AppZygote isolated pool (`90000..98999`) for any user.
+     * Isolated processes run under strict seccomp/SELinux policies where prefs/IPC
+     * lookups crash or stall the sandboxed renderer.
+     */
+    fun isIsolatedProcessUid(uid: Int): Boolean {
+        val appId = Math.floorMod(uid, 100_000)
+        return appId in 90_000..99_999
+    }
+
+    fun isIsolatedProcess(): Boolean {
+        val uid = try {
+            Process.myUid()
+        } catch (_: Throwable) {
+            return false
+        }
+        if (isIsolatedProcessUid(uid)) return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                Process.isIsolated()
+            } catch (_: Throwable) {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    /**
+     * Rewrites the Android release segment inside a standard `Build.FINGERPRINT`
+     * (`<brand>/<product>/<device>:<release>/<id>/<inc>:<type>/<tags>`) to match
+     * [hostRelease] so anti-fraud checks never see a fingerprint claiming an older
+     * Android version than the live ART runtime / `Build.VERSION.SDK_INT`.
+     */
+    fun alignFingerprintWithHostRelease(fingerprint: String, hostRelease: String): String {
+        val fp = fingerprint.trim()
+        val host = hostRelease.trim()
+        if (fp.isEmpty() || host.isEmpty()) return fp
+        val colonParts = fp.split(":")
+        if (colonParts.size < 3) return fp
+        val middleParts = colonParts[1].split("/")
+        if (middleParts.size < 3) return fp
+        val currentRel = middleParts[0].trim()
+        if (currentRel == host) return fp
+        val updatedMiddle = buildString {
+            append(host)
+            for (i in 1 until middleParts.size) {
+                append('/')
+                append(middleParts[i])
+            }
+        }
+        return buildString {
+            append(colonParts[0])
+            append(':')
+            append(updatedMiddle)
+            for (i in 2 until colonParts.size) {
+                append(':')
+                append(colonParts[i])
+            }
+        }
+    }
+
+    /**
+     * Normalizes BCP-47 / underscore locale tags (`"en-US"`, `"en_GB"`, `"ja-JP"`)
+     * into a valid [Locale], returning null when blank or unparseable.
+     */
+    fun resolveLocaleForTag(localeTag: String): Locale? {
+        val normalized = localeTag.trim().replace('_', '-')
+        if (normalized.isEmpty()) return null
+        val locale = Locale.forLanguageTag(normalized)
+        if (locale.language.isNullOrBlank() || locale.language == "und") return null
+        return locale
+    }
+
+    private val SENSITIVE_PROXY_PROPS = setOf(
+        "http.proxyhost",
+        "http.proxyport",
+        "http.proxyuser",
+        "http.proxypassword",
+        "http.nonproxyhosts",
+        "https.proxyhost",
+        "https.proxyport",
+        "https.proxyuser",
+        "https.proxypassword",
+        "socksproxyhost",
+        "socksproxyport",
+        "ftp.proxyhost",
+        "ftp.proxyport"
+    )
+
+    fun isSensitiveProxySystemProperty(key: String?): Boolean {
+        if (key.isNullOrBlank()) return false
+        return key.trim().lowercase(Locale.US) in SENSITIVE_PROXY_PROPS
+    }
+
+    data class SyntheticWifiApSpec(
+        val ssid: String,
+        val bssid: String,
+        val levelDbm: Int,
+        val frequencyMhz: Int,
+        val capabilities: String
+    )
+
+    /**
+     * Deterministically generates plausible nearby Wi-Fi AP descriptors so apps
+     * reading `WifiManager.getScanResults()` cannot triangulate the real physical
+     * location via nearby BSSIDs while still seeing a natural residential scan list.
+     */
+    fun generateSyntheticWifiAps(
+        seed: String,
+        connectedSsid: String = "",
+        connectedBssid: String = "",
+        countryIso: String = "us",
+        count: Int = 5
+    ): List<SyntheticWifiApSpec> {
+        val clampedCount = count.coerceIn(0, 12)
+        if (clampedCount == 0) return emptyList()
+
+        val iso = countryIso.trim().uppercase(Locale.US).ifBlank { "US" }
+        val regionalPrefixes = when (iso) {
+            "GB", "UK" -> listOf("BT-Hub", "Sky", "VM-Home", "Plusnet", "EE-WiFi", "VodafoneHome")
+            "DE" -> listOf("FRITZ!Box", "Telekom", "Vodafone", "o2-WLAN", "Speedport", "EasyBox")
+            "JP" -> listOf("aterm-", "Buffalo-A-", "elecom-", "SoftBank-", "docomo-", "NURO-")
+            "SG" -> listOf("Singtel-", "StarHub-", "M1-Fiber-", "MyRepublic-", "ViewQwest-", "ASUS-")
+            "FR" -> listOf("Livebox-", "Freebox-", "SFR_", "Bbox-", "Orange-", "TP-Link_")
+            "CA" -> listOf("BELL", "ROGERS-", "TELUS", "Shaw-", "Videotron-", "NETGEAR")
+            "AU" -> listOf("Telstra", "Optus_", "TPG-", "AussieBB-", "iiNet-", "NETGEAR")
+            else -> listOf("Xfinity-", "ATT-Fiber-", "Spectrum-", "Verizon-", "NETGEAR", "Linksys-")
+        }
+        val freqs = intArrayOf(5180, 5220, 5745, 2412, 2437, 2462, 5260, 5805)
+        val out = ArrayList<SyntheticWifiApSpec>(clampedCount)
+
+        if (connectedSsid.isNotBlank() && isValidUnicastMac(connectedBssid)) {
+            out.add(
+                SyntheticWifiApSpec(
+                    ssid = connectedSsid.trim().removeSurrounding("\""),
+                    bssid = connectedBssid.lowercase(Locale.US),
+                    levelDbm = -46,
+                    frequencyMhz = 5180,
+                    capabilities = "[WPA2-PSK-CCMP][RSN-PSK-CCMP][ESS]"
+                )
+            )
+        }
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        var idx = 0
+        while (out.size < clampedCount) {
+            val hash = digest.digest("hollow:wifi:$seed:$iso:$idx".toByteArray(Charsets.UTF_8))
+            // Build locally-administered unicast MAC: clear bit 0 (multicast), set bit 1 (local)
+            val b0 = ((hash[0].toInt() and 0xFC) or 0x02) and 0xFF
+            val bssid = String.format(
+                Locale.US,
+                "%02x:%02x:%02x:%02x:%02x:%02x",
+                b0,
+                hash[1].toInt() and 0xFF,
+                hash[2].toInt() and 0xFF,
+                hash[3].toInt() and 0xFF,
+                hash[4].toInt() and 0xFF,
+                hash[5].toInt() and 0xFF
+            )
+            val prefix = regionalPrefixes[(hash[6].toInt() and 0xFF) % regionalPrefixes.size]
+            val suffix = String.format(Locale.US, "%04X", ((hash[7].toInt() and 0xFF) shl 8) or (hash[8].toInt() and 0xFF))
+            val bandTag = if ((hash[9].toInt() and 1) == 0) "-5G" else ""
+            val freq = freqs[(hash[10].toInt() and 0xFF) % freqs.size]
+            val rssi = -54 - ((hash[11].toInt() and 0xFF) % 32) // -54..-85 dBm
+            out.add(
+                SyntheticWifiApSpec(
+                    ssid = "$prefix$suffix$bandTag",
+                    bssid = bssid,
+                    levelDbm = rssi,
+                    frequencyMhz = freq,
+                    capabilities = "[WPA2-PSK-CCMP][RSN-PSK-CCMP][ESS]"
+                )
+            )
+            idx++
+        }
+        return out
+    }
+}
+
+/**
+ * Smooth bounded GPS micro-drift generator so spoofed coordinates exhibit realistic
+ * sub-5m GNSS jitter, accuracy variance, and subtle altitude fluctuation instead of
+ * returning suspiciously frozen identical coordinates on every read.
+ */
+class GpsMicroDriftEngine(
+    private val clockMs: () -> Long = {
+        try {
+            SystemClock.elapsedRealtime()
+        } catch (_: Throwable) {
+            System.currentTimeMillis()
+        }
+    },
+    private val random: Random = Random()
+) {
+    data class DriftedSample(
+        val latitude: Double,
+        val longitude: Double,
+        val altitudeMeters: Double,
+        val accuracyMeters: Float,
+        val bearingDegrees: Float
+    )
+
+    private var lastTickMs: Long = Long.MIN_VALUE
+    private var offsetNorthMeters: Double = 0.0
+    private var offsetEastMeters: Double = 0.0
+    private var altitudeOffsetMeters: Double = 0.0
+    private var currentAccuracyMeters: Float = 4.2f
+    private var currentBearingDegrees: Float = 0.0f
+
+    @Synchronized
+    fun sample(
+        baseLat: Double,
+        baseLon: Double,
+        tickIntervalMs: Long = DEFAULT_TICK_MS,
+        maxRadiusMeters: Double = DEFAULT_MAX_RADIUS_METERS
+    ): DriftedSample {
+        val interval = tickIntervalMs.coerceAtLeast(500L)
+        val radius = maxRadiusMeters.coerceIn(0.5, 40.0)
+        val step = (radius * 0.45).coerceAtLeast(0.4)
+        val now = clockMs()
+
+        if (lastTickMs == Long.MIN_VALUE || (now - lastTickMs) >= interval) {
+            lastTickMs = now
+            val dNorth = (random.nextDouble() * 2.0 - 1.0) * step
+            val dEast = (random.nextDouble() * 2.0 - 1.0) * step
+            var nextNorth = offsetNorthMeters + dNorth
+            var nextEast = offsetEastMeters + dEast
+            val dist = kotlin.math.hypot(nextNorth, nextEast)
+            if (dist > radius && dist > 0.0) {
+                val scale = radius / dist
+                nextNorth *= scale
+                nextEast *= scale
+            }
+            offsetNorthMeters = nextNorth
+            offsetEastMeters = nextEast
+            altitudeOffsetMeters = (altitudeOffsetMeters + (random.nextDouble() * 2.0 - 1.0) * 0.8)
+                .coerceIn(-4.0, 4.0)
+            currentAccuracyMeters = (3.2f + random.nextFloat() * 4.8f)
+            currentBearingDegrees = ((kotlin.math.atan2(dEast, dNorth) * 180.0 / Math.PI) + 360.0)
+                .toFloat() % 360.0f
+        }
+
+        val latDelta = offsetNorthMeters / METERS_PER_DEGREE_LAT
+        val cosLat = kotlin.math.cos(Math.toRadians(baseLat)).coerceAtLeast(0.01)
+        val lonDelta = offsetEastMeters / (METERS_PER_DEGREE_LAT * cosLat)
+
+        return DriftedSample(
+            latitude = (baseLat + latDelta).coerceIn(-89.9999, 89.9999),
+            longitude = (baseLon + lonDelta).coerceIn(-179.9999, 179.9999),
+            altitudeMeters = BASE_ALTITUDE_METERS + altitudeOffsetMeters,
+            accuracyMeters = currentAccuracyMeters,
+            bearingDegrees = currentBearingDegrees
+        )
+    }
+
+    companion object {
+        const val DEFAULT_TICK_MS = 3_000L
+        const val DEFAULT_MAX_RADIUS_METERS = 4.5
+        const val METERS_PER_DEGREE_LAT = 111_320.0
+        const val BASE_ALTITUDE_METERS = 28.0
     }
 }
 

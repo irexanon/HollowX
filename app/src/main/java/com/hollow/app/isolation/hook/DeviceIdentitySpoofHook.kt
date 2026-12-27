@@ -102,6 +102,10 @@ object DeviceIdentitySpoofHook {
     private val hasLoadedInitial = AtomicBoolean(false)
     private val buildFieldsApplied = AtomicBoolean(false)
 
+    // Captured once before any Build mutation so spoofed FINGERPRINT never
+    // contradicts the live host Android release / SDK_INT.
+    private val realHostAndroidRelease: String = Build.VERSION.RELEASE ?: ""
+
     private const val AUDIT_COOLDOWN_MS = 60_000L
     private val auditCooldownMap = ConcurrentHashMap<String, Long>()
 
@@ -190,6 +194,16 @@ object DeviceIdentitySpoofHook {
         attachDrmGsfAndAdIdHooks(lpparam, currentPkg, xSharedPrefs)
         attachPrivacyShieldHooks(lpparam, currentPkg, xSharedPrefs)
         attachLocationMockHooks(lpparam, currentPkg, xSharedPrefs)
+        EnvironmentParityHooks.attach(
+            lpparam = lpparam,
+            currentPkg = currentPkg,
+            xSharedPrefs = xSharedPrefs,
+            ruleLookup = ::getRuleForPackage,
+            timezoneResolver = ::resolveEffectiveTimezoneId,
+            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
+            }
+        )
         attachAppClonerPrivacyHooks(lpparam, currentPkg, xSharedPrefs)
         attachDigitalFootprintHooks(lpparam, currentPkg, xSharedPrefs)
         attachDeadmanSwitchHooks(lpparam, currentPkg, xSharedPrefs)
@@ -365,14 +379,17 @@ object DeviceIdentitySpoofHook {
                 if (rule.bootloader.isNotBlank()) {
                     XposedHelpers.setStaticObjectField(Build::class.java, "BOOTLOADER", rule.bootloader)
                 }
-                XposedHelpers.setStaticObjectField(Build::class.java, "FINGERPRINT", rule.fingerprint)
+                val alignedFp = DeviceSpoofConsistency.alignFingerprintWithHostRelease(
+                    rule.fingerprint,
+                    realHostAndroidRelease
+                )
+                XposedHelpers.setStaticObjectField(Build::class.java, "FINGERPRINT", alignedFp)
                 if (DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) {
                     XposedHelpers.setStaticObjectField(Build::class.java, "SERIAL", rule.serial)
                 }
-                val fpMeta = DeviceSpoofConsistency.parseFingerprintMeta(rule.fingerprint)
+                val fpMeta = DeviceSpoofConsistency.parseFingerprintMeta(alignedFp)
                 fpMeta.buildId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "ID", it) }
                 fpMeta.displayId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "DISPLAY", it) }
-                fpMeta.release?.let { XposedHelpers.setStaticObjectField(Build.VERSION::class.java, "RELEASE", it) }
             }
             if (rule.hideRootAndXposed) {
                 XposedHelpers.setStaticObjectField(Build::class.java, "TAGS", "release-keys")
@@ -386,7 +403,12 @@ object DeviceIdentitySpoofHook {
         rule: IsolationRuleManager.IdentitySpoofRule
     ): String? {
         val isIdentityOn = rule.isIdentitySpoofed
-        val fpMeta = if (isIdentityOn) DeviceSpoofConsistency.parseFingerprintMeta(rule.fingerprint) else null
+        val alignedFp = if (isIdentityOn) {
+            DeviceSpoofConsistency.alignFingerprintWithHostRelease(rule.fingerprint, realHostAndroidRelease)
+        } else {
+            ""
+        }
+        val fpMeta = if (isIdentityOn) DeviceSpoofConsistency.parseFingerprintMeta(alignedFp) else null
         return when (key) {
             "ro.product.brand", "ro.product.system.brand", "ro.product.vendor.brand" -> if (isIdentityOn) rule.brand else null
             "ro.product.manufacturer", "ro.product.system.manufacturer", "ro.product.vendor.manufacturer" -> if (isIdentityOn) rule.manufacturer else null
@@ -396,7 +418,7 @@ object DeviceIdentitySpoofHook {
             "ro.product.board" -> if (isIdentityOn) rule.board else null
             "ro.hardware", "ro.boot.hardware" -> if (isIdentityOn) rule.hardware.ifBlank { rule.board } else null
             "ro.bootloader", "ro.boot.bootloader" -> if (isIdentityOn && rule.bootloader.isNotBlank()) rule.bootloader else null
-            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isIdentityOn) rule.fingerprint else null
+            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isIdentityOn) alignedFp else null
             "ro.build.id", "ro.system.build.id", "ro.vendor.build.id" -> fpMeta?.buildId
             "ro.build.display.id" -> fpMeta?.displayId
             "ro.build.version.release", "ro.system.build.version.release", "ro.vendor.build.version.release" -> fpMeta?.release
@@ -1426,6 +1448,9 @@ object DeviceIdentitySpoofHook {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
                         if (cap == 15 && rule.hideVpnAndProxy) { // NET_CAPABILITY_NOT_VPN
                             param.result = true
+                        } else if (cap == 11 && (rule.hideVpnAndProxy || (rule.isIdentitySpoofed && rule.spoofNetworkType == "WIFI"))) {
+                            // NET_CAPABILITY_NOT_METERED: conceal metered VPN/cellular signaling
+                            param.result = true
                         } else if (rule.isIdentitySpoofed && rule.spoofNetworkType != "REAL") {
                             if (cap == 12 || cap == 16) { // NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED
                                 param.result = true
@@ -1544,104 +1569,15 @@ object DeviceIdentitySpoofHook {
         currentPkg: String,
         xSharedPrefs: XSharedPreferences?
     ) {
-        // 1. LocationManager.getLastKnownLocation & getCurrentLocation
-        try {
-            XposedBridge.hookAllMethods(
-                LocationManager::class.java,
-                "getLastKnownLocation",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (!rule.spoofLocationEnabled) return
-                        val provider = param.args.firstOrNull() as? String ?: "gps"
-                        val loc = Location(provider).apply {
-                            latitude = rule.spoofLatitude
-                            longitude = rule.spoofLongitude
-                            altitude = 25.0
-                            accuracy = 3.5f
-                            time = System.currentTimeMillis()
-                            elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                            if (rule.hideMockLocation) {
-                                try {
-                                    XposedHelpers.callMethod(this, "setIsFromMockProvider", false)
-                                } catch (_: Throwable) {}
-                            }
-                        }
-                        param.result = loc
-                        val coords = String.format(Locale.US, "%.4f, %.4f", rule.spoofLatitude, rule.spoofLongitude)
-                        reportAuditEvent(
-                            pkg = currentPkg,
-                            categoryKey = "gps_location",
-                            requestedPath = "GPS Location Spoofed • $coords",
-                            actionName = "REDIRECTED",
-                            operation = "GPS_MOCK"
-                        )
-                    }
-                }
-            )
-        } catch (_: Throwable) {}
-
-        // 2. Location getters (getLatitude, getLongitude, isFromMockProvider, isMock)
-        try {
-            XposedBridge.hookAllMethods(
-                Location::class.java,
-                "getLatitude",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.spoofLocationEnabled) {
-                            param.result = rule.spoofLatitude
-                            val coords = String.format(Locale.US, "%.4f, %.4f", rule.spoofLatitude, rule.spoofLongitude)
-                            reportAuditEvent(
-                                pkg = currentPkg,
-                                categoryKey = "gps_location",
-                                requestedPath = "GPS Location Spoofed • $coords",
-                                actionName = "REDIRECTED",
-                                operation = "GPS_MOCK"
-                            )
-                        }
-                    }
-                }
-            )
-            XposedBridge.hookAllMethods(
-                Location::class.java,
-                "getLongitude",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.spoofLocationEnabled) {
-                            param.result = rule.spoofLongitude
-                        }
-                    }
-                }
-            )
-            XposedBridge.hookAllMethods(
-                Location::class.java,
-                "isFromMockProvider",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.hideMockLocation) {
-                            param.result = false
-                        }
-                    }
-                }
-            )
-            val isMockMethod = XposedHelpers.findMethodExactIfExists(Location::class.java, "isMock")
-            if (isMockMethod != null) {
-                XposedBridge.hookMethod(
-                    isMockMethod,
-                    object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (rule.hideMockLocation) {
-                                param.result = false
-                            }
-                        }
-                    }
-                )
+        LocationParityHooks.attach(
+            lpparam = lpparam,
+            currentPkg = currentPkg,
+            xSharedPrefs = xSharedPrefs,
+            ruleLookup = ::getRuleForPackage,
+            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
             }
-        } catch (_: Throwable) {}
+        )
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -2173,30 +2109,18 @@ object DeviceIdentitySpoofHook {
             } catch (_: Throwable) {}
         } catch (_: Throwable) {}
 
-        // 6. TimeZone Synchronization with Exit IP (VPN/Proxy) or Spoofed Timezone / Coordinates
-        try {
-            XposedBridge.hookAllMethods(
-                TimeZone::class.java,
-                "getDefault",
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
-                        val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        val tzId = when {
-                            rule.vpnProxyEnabled && rule.matchTimezoneWithIp && rule.proxyTimezoneId.isNotBlank() ->
-                                rule.proxyTimezoneId
-                            rule.isIdentitySpoofed && rule.timezoneId.isNotBlank() ->
-                                rule.timezoneId
-                            rule.autoSyncTimezone && rule.spoofLocationEnabled ->
-                                resolveTimezoneForCoordinates(rule.spoofLatitude, rule.spoofLongitude)
-                            else -> null
-                        }
-                        if (tzId != null) {
-                            param.result = TimeZone.getTimeZone(tzId)
-                        }
-                    }
-                }
-            )
-        } catch (_: Throwable) {}
+        // TimeZone parity (java.util.TimeZone, android.icu.util.TimeZone, java.time.ZoneId)
+        // is attached via EnvironmentParityHooks using resolveEffectiveTimezoneId().
+    }
+
+    private fun resolveEffectiveTimezoneId(rule: IsolationRuleManager.IdentitySpoofRule): String? = when {
+        rule.vpnProxyEnabled && rule.matchTimezoneWithIp && rule.proxyTimezoneId.isNotBlank() ->
+            rule.proxyTimezoneId
+        rule.isIdentitySpoofed && rule.timezoneId.isNotBlank() ->
+            rule.timezoneId
+        rule.autoSyncTimezone && rule.spoofLocationEnabled ->
+            resolveTimezoneForCoordinates(rule.spoofLatitude, rule.spoofLongitude)
+        else -> null
     }
 
     private fun buildEffectiveUserAgent(rule: IsolationRuleManager.IdentitySpoofRule): String {

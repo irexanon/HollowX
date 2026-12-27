@@ -1,6 +1,7 @@
 package com.hollow.app.isolation.hook
 
 import android.util.Log
+import com.hollow.app.isolation.model.DeviceSpoofConsistency
 import com.hollow.app.isolation.model.IsolationRuleManager
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.IXposedHookZygoteInit
@@ -77,6 +78,9 @@ class HollowLsposedEntry : IXposedHookLoadPackage, IXposedHookZygoteInit {
     }
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
+        // Never attach hooks or run prefs/IPC I/O inside isolated sandboxed processes
+        // (e.g. WebView/Chrome isolated renderers, AppZygote UIDs 90000..99999).
+        if (DeviceSpoofConsistency.isIsolatedProcess()) return
         val pkg = lpparam.packageName ?: return
 
         // 1. Self-hook for Manager App to confirm module status (exempted from hiding/spoofing)
