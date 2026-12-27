@@ -500,6 +500,8 @@ fun LsposedStatusBanner(
     isChecking: Boolean = false,
     onToggle: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onRefresh: () -> Unit = onToggle,
+    isNativeCoreLoaded: Boolean = false,
+    onOpenCoreHealth: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isFullyActive = isLsposedActive && isRootActive
@@ -687,34 +689,66 @@ fun LsposedStatusBanner(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        color = pillBgColor,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(0.5.dp, pillTextColor.copy(alpha = 0.35f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        Surface(
+                            color = pillBgColor,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.5.dp, pillTextColor.copy(alpha = 0.35f))
                         ) {
-                            if (isChecking) {
-                                M3eLoadingIndicator(
-                                    size = 11.dp,
-                                    color = pillTextColor
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(pillTextColor)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                if (isChecking) {
+                                    M3eLoadingIndicator(
+                                        size = 11.dp,
+                                        color = pillTextColor
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(pillTextColor)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = pillText,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = pillTextColor,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = pillText,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = pillTextColor
-                            )
+                        }
+
+                        if (onOpenCoreHealth != null) {
+                            Surface(
+                                color = scheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onOpenCoreHealth() }
+                                    .testTag("hero_core_health_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (isNativeCoreLoaded) "Core v1" else "Core Health",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }

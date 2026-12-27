@@ -191,11 +191,7 @@ fun HookDiagnosticsDialog(
                                 DiagnosticKeyValueRow("Bridge Status", info.statusSummary)
                                 DiagnosticKeyValueRow(
                                     "Framework API",
-                                    if (info.libxposedApiDetected) {
-                                        "Modern libxposed (API 100+)"
-                                    } else {
-                                        "LSPosed / Xposed API ${info.xposedBridgeVersion.takeIf { it > 0 } ?: 82}"
-                                    }
+                                    HookHealthDiagnostics.formatFrameworkApiLabel(info)
                                 )
                                 DiagnosticKeyValueRow(
                                     "Updater Signing Pin",
@@ -294,7 +290,7 @@ fun HookDiagnosticsDialog(
                     }
                 }
 
-                // Footer actions
+                // Footer actions (balanced 48dp single-line pills)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -304,10 +300,10 @@ fun HookDiagnosticsDialog(
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .weight(1f)
-                            .minimumInteractiveComponentSize()
+                            .height(48.dp)
                             .testTag("btn_close_diagnostics")
                     ) {
-                        Text("Close")
+                        Text("Close", maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = {
@@ -329,8 +325,8 @@ fun HookDiagnosticsDialog(
                         enabled = runtimeInfo != null,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier
-                            .weight(1.4f)
-                            .minimumInteractiveComponentSize()
+                            .weight(1.25f)
+                            .height(48.dp)
                             .testTag("btn_copy_zero_pii_diagnostics")
                     ) {
                         Icon(
@@ -339,7 +335,11 @@ fun HookDiagnosticsDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (copiedReport) "Copied!" else "Copy Zero-PII Report")
+                        Text(
+                            text = if (copiedReport) "Copied!" else "Copy Report",
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }

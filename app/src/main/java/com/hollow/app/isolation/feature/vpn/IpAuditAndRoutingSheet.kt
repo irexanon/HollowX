@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,26 +148,46 @@ fun IpAuditAndRoutingDialog(
                     }
                 }
 
-                // Mode switcher chips
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Sleek unified 2-segment single-line pill switcher
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = scheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    FilterChip(
-                        selected = activeTab == 0,
-                        onClick = {
-                            activeTab = 0
-                            if (auditReport == null && !isAuditing) triggerAudit()
-                        },
-                        label = { Text("IP & DNS Audit") },
-                        modifier = Modifier.testTag("tab_ip_audit")
-                    )
-                    FilterChip(
-                        selected = activeTab == 1,
-                        onClick = { activeTab = 1 },
-                        label = { Text("Routing Rules Export") },
-                        modifier = Modifier.testTag("tab_routing_rules")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val tabs = listOf("IP & DNS" to "tab_ip_audit", "Routing Rules" to "tab_routing_rules")
+                        tabs.forEachIndexed { idx, (label, tag) ->
+                            val selected = activeTab == idx
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) scheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        activeTab = idx
+                                        if (idx == 0 && auditReport == null && !isAuditing) triggerAudit()
+                                    }
+                                    .testTag(tag)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (activeTab == 0) {

@@ -132,6 +132,21 @@ object HookHealthDiagnostics {
         }.getOrDefault(false)
     }
 
+    /**
+     * Human-accurate label distinguishing true Xposed API levels (82..100+) from
+     * HollowX's internal bridge spec version (e.g. v3).
+     */
+    fun formatFrameworkApiLabel(runtime: FrameworkRuntimeInfo): String {
+        return when {
+            runtime.libxposedApiDetected -> "Modern libxposed (API 100+)"
+            runtime.xposedBridgeVersion >= 80 -> "LSPosed / Xposed API ${runtime.xposedBridgeVersion}"
+            runtime.isHookActive && runtime.xposedBridgeVersion > 0 ->
+                "HollowX Bridge v${runtime.xposedBridgeVersion} (LSPosed)"
+            runtime.isHookActive -> "LSPosed Active (API 82–93)"
+            else -> "Standby (Module not active)"
+        }
+    }
+
     fun collectRuntimeInfo(context: Context): FrameworkRuntimeInfo {
         val status = IsoVaultHookBridge.checkStatus(context)
         val xposedVer = detectXposedBridgeVersion().takeIf { it > 0 } ?: status.hookVersion
@@ -195,7 +210,7 @@ object HookHealthDiagnostics {
             appendLine("Hook Bridge Active: ${runtime.isHookActive}")
             appendLine("XSharedPrefs Hooked: ${runtime.isSharedPrefsHooked}")
             appendLine("Provider IPC Alive: ${runtime.isProviderAlive}")
-            appendLine("Xposed API Version: ${if (runtime.xposedBridgeVersion > 0) runtime.xposedBridgeVersion else "N/A"}")
+            appendLine("Framework API: ${formatFrameworkApiLabel(runtime)}")
             appendLine("libxposed Modern API Host: ${if (runtime.libxposedApiDetected) "Detected (API 100+)" else "Legacy / Compat API 82-93"}")
             appendLine("Root Access: ${if (runtime.rootAvailable) "Available" else "Unavailable"}")
             appendLine("Updater Cert Self-Match Pinning: ${if (runtime.updaterCertPinningReady) "Verified Active" else "Unavailable"}")

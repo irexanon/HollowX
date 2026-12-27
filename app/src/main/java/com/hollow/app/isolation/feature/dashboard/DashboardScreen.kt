@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -60,12 +61,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +82,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.feature.settings.HookDiagnosticsDialog
 import com.hollow.app.isolation.feature.vpn.IpAuditAndRoutingDialog
 import com.hollow.app.isolation.hook.HollowNativeBridge
+import com.hollow.app.isolation.util.EnvironmentAuditEngine
+import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
+import com.hollow.app.ui.theme.StatusActiveContainer
+import com.hollow.app.ui.theme.StatusActiveGreen
+import com.hollow.app.ui.theme.StatusWarningAmber
+import com.hollow.app.ui.theme.StatusWarningContainer
+import kotlinx.coroutines.launch
 import com.hollow.app.isolation.ui.components.HollowSectionLabel
 import com.hollow.app.isolation.ui.components.LsposedStatusBanner
 import com.hollow.app.isolation.ui.navigation.pressScale
@@ -126,6 +136,25 @@ fun DashboardScreen(
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showQuickAuditDialog by remember { mutableStateOf(false) }
     var showCoreDiagnosticsDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isCoreLoaded = remember { HollowNativeBridge.ensureLoaded() }
+    var exitIpReport by remember { mutableStateOf<EnvironmentAuditEngine.AuditReport?>(null) }
+    var isRefreshingExitIp by remember { mutableStateOf(false) }
+    var maskExitIp by remember { mutableStateOf(true) }
+
+    fun refreshExitIp() {
+        if (isRefreshingExitIp) return
+        isRefreshingExitIp = true
+        scope.launch {
+            exitIpReport = EnvironmentAuditEngine.runLiveAudit(context)
+            isRefreshingExitIp = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshExitIp()
+    }
 
     // Immediately re-check Root & LSPosed whenever returning to foreground
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -166,115 +195,189 @@ fun DashboardScreen(
                 isChecking = isCheckingDiagnostics,
                 onToggle = { showDiagnosticsSheet = true },
                 onRefresh = { viewModel.refreshDiagnostics() },
+                isNativeCoreLoaded = isCoreLoaded,
+                onOpenCoreHealth = { showCoreDiagnosticsDialog = true },
                 modifier = Modifier.staggerIn(0, listState)
             )
         }
 
-        // Premium Bento Quick Readiness Strip: 1-Tap IP/DNS Audit & Core Hook Health
-        item(key = "quick_readiness_strip") {
-            val coreReady = remember { HollowNativeBridge.ensureLoaded() }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Sleek Full-Width Privacy-Masked Live Exit IP Bento Card
+        item(key = "live_exit_ip_card") {
+            val report = exitIpReport
+            val geo = report?.snapshot?.geo
+            val rawIp = geo?.ip?.ifBlank { report.snapshot.ipv4 }.orEmpty()
+            val displayIp = when {
+                isRefreshingExitIp && rawIp.isBlank() -> "Checking exit IP..."
+                rawIp.isBlank() -> "Offline / Tap refresh"
+                maskExitIp -> EnvironmentAuditEngine.maskIpAddress(rawIp)
+                else -> rawIp
+            }
+            val geoParts = listOfNotNull(
+                geo?.countryCode?.takeIf { it.isNotBlank() }?.uppercase(),
+                geo?.city?.takeIf { it.isNotBlank() },
+                geo?.isp?.takeIf { it.isNotBlank() },
+                geo?.asn?.takeIf { it.isNotBlank() }
+            ).joinToString(" • ")
+
+            val activeSpoofCountry = remember(allApps) {
+                allApps.firstOrNull {
+                    (it.isIdentitySpoofed || it.spoofLocationEnabled || it.preLaunchGuardEnabled) &&
+                        it.spoofNetworkCountryIso.isNotBlank()
+                }?.spoofNetworkCountryIso?.uppercase().orEmpty()
+            }
+            val exitCountry = geo?.countryCode?.uppercase().orEmpty()
+            val hasMismatch = exitCountry.length == 2 &&
+                activeSpoofCountry.length == 2 &&
+                exitCountry != activeSpoofCountry
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = scheme.surfaceContainerLow,
+                border = BorderStroke(0.5.dp, scheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggerIn(1, listState)
+                    .testTag("dashboard_exit_ip_card")
             ) {
-                Surface(
-                    onClick = { showQuickAuditDialog = true },
-                    shape = RoundedCornerShape(18.dp),
-                    color = scheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("dashboard_quick_ip_audit")
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Eyebrow + IP Type Pill + Refresh
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "EXIT IP",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurfaceVariant
+                            )
+                            if (geo != null && rawIp.isNotBlank()) {
+                                val isHosting = geo.isProxyOrHosting
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isHosting) StatusWarningContainer else StatusActiveContainer
+                                ) {
+                                    Text(
+                                        text = if (isHosting) "VPN / DC" else "Residential",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (isHosting) StatusWarningAmber else StatusActiveGreen,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { refreshExitIp() },
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(scheme.primary.copy(alpha = 0.14f))
+                                .minimumInteractiveComponentSize()
+                                .testTag("btn_refresh_exit_ip")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Public,
-                                contentDescription = "IP and DNS Audit",
-                                tint = scheme.primary,
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh Exit IP",
+                                tint = scheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "IP & DNS Audit",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Verify exit & sync",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
 
-                Surface(
-                    onClick = { showCoreDiagnosticsDialog = true },
-                    shape = RoundedCornerShape(18.dp),
-                    color = scheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("dashboard_quick_hook_health")
-                ) {
+                    // Main IP + Privacy Eye Toggle + Crisp Audit Pill
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(scheme.tertiary.copy(alpha = 0.14f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = "Hook and Core Health",
-                                tint = scheme.tertiary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Core Health",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                text = displayIp,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
                                 color = scheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (rawIp.isNotBlank()) {
+                                IconButton(
+                                    onClick = { maskExitIp = !maskExitIp },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("btn_toggle_mask_exit_ip")
+                                ) {
+                                    Icon(
+                                        imageVector = if (maskExitIp) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (maskExitIp) "Reveal Exit IP" else "Mask Exit IP",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        FilledTonalButton(
+                            onClick = { showQuickAuditDialog = true },
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("dashboard_quick_ip_audit")
+                        ) {
                             Text(
-                                text = if (coreReady) "hollow_core • live" else "Hooks & export",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
+                                text = "IP Audit",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false
                             )
+                        }
+                    }
+
+                    if (geoParts.isNotBlank()) {
+                        Text(
+                            text = geoParts,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (hasMismatch) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = StatusWarningContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Exit IP is $exitCountry while spoofing $activeSpoofCountry — tap IP Audit to review or sync.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = StatusWarningAmber,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

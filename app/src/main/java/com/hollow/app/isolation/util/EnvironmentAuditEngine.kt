@@ -68,6 +68,28 @@ object EnvironmentAuditEngine {
 
     private val TUN_PREFIXES = listOf("tun", "ppp", "wg", "utun", "ipsec", "tap")
 
+    /**
+     * Privacy-masks public IPv4 (`163.***.***.165`) and IPv6 (`2001:db8:****:7334`)
+     * addresses for safe screenshot/dashboard display.
+     */
+    fun maskIpAddress(ip: String): String {
+        val clean = ip.trim()
+        if (clean.isEmpty()) return "—.—.—.—"
+        if ('.' in clean) {
+            val parts = clean.split('.')
+            if (parts.size == 4) {
+                return "${parts[0]}.***.***.${parts[3]}"
+            }
+        }
+        if (':' in clean) {
+            val parts = clean.split(':').filter { it.isNotEmpty() }
+            if (parts.size >= 2) {
+                return "${parts.first()}:****:${parts.last()}"
+            }
+        }
+        return if (clean.length <= 4) "****" else "${clean.take(2)}***${clean.takeLast(2)}"
+    }
+
     fun isDomesticLeakDns(ip: String): Boolean {
         val clean = ip.trim().lowercase(Locale.US)
         if (clean.isEmpty()) return false

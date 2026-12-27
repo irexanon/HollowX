@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -65,12 +66,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.model.DeviceProfilePreset
 import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.feature.gps.InteractiveMapPickerDialog
 import com.hollow.app.isolation.model.RegionPresetCatalog
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.ui.components.GroupedList
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
 import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -85,6 +88,8 @@ fun ConfigurePrivacyCategorizedScreen(
 ) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    var showRegionLibrary by remember { mutableStateOf(false) }
+    var showInlineMapPicker by remember { mutableStateOf(false) }
     val realHw = viewModel.realHardware
 
     BackHandler { onBack() }
@@ -499,104 +504,271 @@ fun ConfigurePrivacyCategorizedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            // LIVE ACTIVE PROFILE SUMMARY CARD + 1-TAP SAVE & RELAUNCH
+            // EFFECTIVE ENVIRONMENT BENTO PREVIEW GRID + DIRECT MAP TAP + SAVE & LAUNCH
             item(key = "active_profile_summary_card") {
                 val matchedRegion = RegionPresetCatalog.findById(selectedRegionPresetId)
-                val regionLabel = matchedRegion?.let { "${it.countryIso.uppercase()} • ${it.city}" }
-                    ?: countryIso.trim().uppercase().ifBlank { "HOST REGION" }
-                val tzShort = spoofTimezoneId.trim().substringAfterLast('/').replace('_', ' ').ifBlank { "Auto TZ" }
-                val locLabel = spoofLocaleTag.trim().ifBlank { "Auto" }
-                val guardLabel = if (preLaunchGuardEnabled) "Guard ON" else "Guard OFF"
-                val driftLabel = if (spoofLocationEnabled && gpsDriftEnabled) "Drift ±${gpsDriftMeters.toInt()}m" else if (spoofLocationEnabled) "GPS Static" else "GPS Real"
+                val regionTitle = matchedRegion?.let { "${it.countryIso.uppercase()} • ${it.city}" }
+                    ?: countryIso.trim().uppercase().ifBlank { "Host Region" }
+                val carrierSub = if (carrierName.isNotBlank()) {
+                    "$carrierName${if (simOperator.isNotBlank()) " ($simOperator)" else ""}"
+                } else {
+                    "Host Carrier"
+                }
+                val tzDisplay = spoofTimezoneId.trim().ifBlank { "Auto Timezone" }
+                val localeDisplay = spoofLocaleTag.trim().ifBlank { "Auto Locale" }
+                val modelDisplay = if (spoofModelEnabled && model.isNotBlank()) "$brand $model".trim() else "Real Hardware"
+                val guardDisplay = if (preLaunchGuardEnabled) "Guard ON" else "Guard OFF"
+                val shieldDisplay = if (hideVpnAndProxy) "VPN Masked" else "VPN Visible"
+                val coordDisplay = if (spoofLocationEnabled) {
+                    val driftTxt = if (gpsDriftEnabled) "±${gpsDriftMeters.toInt()}m drift" else "static"
+                    String.format(Locale.US, "%.4f, %.4f (%s)", spoofLatitude, spoofLongitude, driftTxt)
+                } else {
+                    "Using real device location"
+                }
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = scheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("active_profile_summary_card")
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = scheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
-                                    text = "LIVE ENVIRONMENT PREVIEW",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.primary
+                                    text = "Region & Carrier",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                                 Text(
-                                    text = "$regionLabel  •  ${carrierName.ifBlank { "Host Carrier" }}",
+                                    text = regionTitle,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = scheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            FilledTonalButton(
-                                onClick = saveAndRelaunch,
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("btn_save_and_relaunch_app")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = "Save and Relaunch",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Save & Launch",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                                    text = carrierSub,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = scheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            listOf(
-                                tzShort,
-                                locLabel,
-                                guardLabel,
-                                driftLabel,
-                                if (hideVpnAndProxy) "VPN Masked" else "VPN Visible"
-                            ).forEach { chipText ->
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = scheme.surfaceContainerHigh
-                                ) {
-                                    Text(
-                                        text = chipText,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                        color = scheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "Locale & Timezone",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = localeDisplay,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = tzDisplay,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = scheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "Device Model",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = modelDisplay,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = scheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "Shield Status",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "$guardDisplay • $shieldDisplay",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = scheme.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, scheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Virtual Location",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = coordDisplay,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = { showInlineMapPicker = true },
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("btn_inline_pick_on_map")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocationOn,
+                                    contentDescription = "Pick on map",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Map",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = saveAndRelaunch,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("btn_save_and_relaunch_app")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Save and Relaunch",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Save & Relaunch ${appInfo.appName}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-            // SECTION 1: IDENTITY & HARDWARE
-            // SECTION 0: 1-TAP REGION & ENVIRONMENT PRESET
+
+            // SECTION 0: 1-TAP REGION & ENVIRONMENT PRESET (Unified HollowX White Pills + Full-Width Inputs)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NativeSectionHeader(title = "1-TAP REGION PRESET")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        NativeSectionHeader(title = "1-TAP REGION PRESET")
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = scheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showRegionLibrary = true }
+                                .testTag("btn_open_region_library")
+                        ) {
+                            Text(
+                                text = "Browse all (${RegionPresetCatalog.PRESETS.size})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                     GroupedList {
                         add {
                             Column(
@@ -616,53 +788,56 @@ fun ConfigurePrivacyCategorizedScreen(
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    RegionPresetCatalog.PRESETS.forEach { rp ->
+                                    RegionPresetCatalog.PRESETS.take(12).forEach { rp ->
                                         val isSelected = selectedRegionPresetId == rp.id
-                                        FilterChip(
-                                            selected = isSelected,
-                                            onClick = {
-                                                selectedRegionPresetId = rp.id
-                                                spoofNetworkEnabled = true
-                                                carrierName = rp.carrierName
-                                                simOperator = rp.simOperatorNumeric
-                                                countryIso = rp.countryIso
-                                                spoofTimezoneId = rp.timezoneId
-                                                spoofLocaleTag = rp.localeTag
-                                                spoofLocationEnabled = true
-                                                spoofLatitude = rp.latitude
-                                                spoofLongitude = rp.longitude
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = "${rp.countryIso.uppercase()} • ${rp.city}",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            },
-                                            modifier = Modifier.testTag("region_preset_${rp.id}")
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        NativeInputField(
-                                            label = "Timezone (IANA)",
-                                            value = spoofTimezoneId,
-                                            onValueChange = { spoofTimezoneId = it }
-                                        )
-                                    }
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        NativeInputField(
-                                            label = "Locale (BCP-47)",
-                                            value = spoofLocaleTag,
-                                            onValueChange = { spoofLocaleTag = it }
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isSelected) scheme.primary else scheme.surfaceContainerHigh,
+                                            border = if (isSelected) null else BorderStroke(0.5.dp, scheme.outlineVariant),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable {
+                                                    selectedRegionPresetId = rp.id
+                                                    spoofNetworkEnabled = true
+                                                    carrierName = rp.carrierName
+                                                    simOperator = rp.simOperatorNumeric
+                                                    countryIso = rp.countryIso
+                                                    spoofTimezoneId = rp.timezoneId
+                                                    spoofLocaleTag = rp.localeTag
+                                                    spoofLocationEnabled = true
+                                                    spoofLatitude = rp.latitude
+                                                    spoofLongitude = rp.longitude
+                                                }
+                                                .testTag("region_preset_${rp.id}")
+                                        ) {
+                                            Text(
+                                                text = "${rp.countryIso.uppercase()} • ${rp.city}",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                ),
+                                                color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        add {
+                            NativeInputField(
+                                label = "Timezone (IANA)",
+                                value = spoofTimezoneId,
+                                onValueChange = { spoofTimezoneId = it }
+                            )
+                        }
+                        add {
+                            NativeInputField(
+                                label = "Locale (BCP-47)",
+                                value = spoofLocaleTag,
+                                onValueChange = { spoofLocaleTag = it }
+                            )
                         }
                     }
                 }
@@ -967,7 +1142,7 @@ fun ConfigurePrivacyCategorizedScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Wi-Fi Signal Strength (RSSI)",
+                                            text = "Wi-Fi Signal (RSSI)",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = scheme.onSurfaceVariant
                                         )
@@ -1325,6 +1500,40 @@ fun ConfigurePrivacyCategorizedScreen(
                 }
             }
         }
+    }
+
+    if (showRegionLibrary) {
+        RegionLibraryPickerDialog(
+            selectedPresetId = selectedRegionPresetId,
+            onSelect = { rp ->
+                selectedRegionPresetId = rp.id
+                spoofNetworkEnabled = true
+                carrierName = rp.carrierName
+                simOperator = rp.simOperatorNumeric
+                countryIso = rp.countryIso
+                spoofTimezoneId = rp.timezoneId
+                spoofLocaleTag = rp.localeTag
+                spoofLocationEnabled = true
+                spoofLatitude = rp.latitude
+                spoofLongitude = rp.longitude
+                showRegionLibrary = false
+            },
+            onDismiss = { showRegionLibrary = false }
+        )
+    }
+
+    if (showInlineMapPicker) {
+        InteractiveMapPickerDialog(
+            initialLat = spoofLatitude,
+            initialLon = spoofLongitude,
+            onDismiss = { showInlineMapPicker = false },
+            onConfirm = { pickedLat, pickedLon ->
+                spoofLocationEnabled = true
+                spoofLatitude = pickedLat
+                spoofLongitude = pickedLon
+                showInlineMapPicker = false
+            }
+        )
     }
 }
 
