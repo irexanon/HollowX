@@ -110,5 +110,18 @@ data class AppIsolationConfig(
     val spoofNetworkCountryIso: String = "us",
     val spoofNetworkOperatorNumeric: String = "310260",
     // Multi-user / Sandbox Cloaking
-    val hideCloneEnvironment: Boolean = true
+    val hideCloneEnvironment: Boolean = true,
+    // Phase 2: Multi-Region Preset, GPS Drift, Wi-Fi Sanitization & Fail-Closed Pre-Launch Guard
+    val regionPresetId: String = "",
+    val gpsDriftEnabled: Boolean = true,
+    val gpsDriftMeters: Int = 5,
+    val gpsDriftIntervalSec: Int = 3,
+    val sanitizeWifiScans: Boolean = true,
+    val fakeNearbyWifiCount: Int = 5,
+    val spoofUnmeteredNetwork: Boolean = true,
+    val preLaunchGuardEnabled: Boolean = false,
+    val guardBlockedCountries: String = "CN,RU,IR,KP,BY,CU,SY",
+    val guardBlockHttpProxy: Boolean = true,
+    val guardBlockIpMismatch: Boolean = true,
+    val lastVerifiedExitCountry: String = ""
 )

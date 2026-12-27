@@ -297,7 +297,8 @@ internal object EnvironmentParityHooks {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
-                        val shouldSanitize = (rule.isIdentitySpoofed && rule.spoofWifiBssid) || rule.spoofLocationEnabled
+                        val shouldSanitize = rule.sanitizeWifiScans &&
+                            ((rule.isIdentitySpoofed && rule.spoofWifiBssid) || rule.spoofLocationEnabled)
                         if (!shouldSanitize) return
 
                         val seed = "${currentPkg}:${rule.androidId.ifBlank { rule.macAddress }}:${rule.spoofNetworkCountryIso}"
@@ -316,7 +317,7 @@ internal object EnvironmentParityHooks {
                             connectedSsid = connectedSsid,
                             connectedBssid = connectedBssid,
                             countryIso = rule.spoofNetworkCountryIso,
-                            count = 5
+                            count = rule.fakeNearbyWifiCount.coerceIn(0, 12)
                         )
                         val results = specs.mapNotNull { buildScanResult(it) }
                         param.result = results
@@ -337,7 +338,7 @@ internal object EnvironmentParityHooks {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
-                        if ((rule.isIdentitySpoofed && rule.spoofWifiBssid) || rule.spoofLocationEnabled) {
+                        if (rule.sanitizeWifiScans && ((rule.isIdentitySpoofed && rule.spoofWifiBssid) || rule.spoofLocationEnabled)) {
                             param.result = true
                         }
                     }

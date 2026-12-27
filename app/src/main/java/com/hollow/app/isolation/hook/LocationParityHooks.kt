@@ -27,11 +27,29 @@ internal object LocationParityHooks {
 
     private val driftEngine = GpsMicroDriftEngine()
 
+    private fun resolveSample(rule: IsolationRuleManager.IdentitySpoofRule): GpsMicroDriftEngine.DriftedSample {
+        if (!rule.gpsDriftEnabled) {
+            return GpsMicroDriftEngine.DriftedSample(
+                latitude = rule.spoofLatitude,
+                longitude = rule.spoofLongitude,
+                altitudeMeters = GpsMicroDriftEngine.BASE_ALTITUDE_METERS,
+                accuracyMeters = 4.2f,
+                bearingDegrees = 0.0f
+            )
+        }
+        return driftEngine.sample(
+            baseLat = rule.spoofLatitude,
+            baseLon = rule.spoofLongitude,
+            tickIntervalMs = rule.gpsDriftIntervalSec.coerceIn(1, 30) * 1_000L,
+            maxRadiusMeters = rule.gpsDriftMeters.coerceIn(1, 40).toDouble()
+        )
+    }
+
     private fun buildDriftedLocation(
         provider: String,
         rule: IsolationRuleManager.IdentitySpoofRule
     ): Location {
-        val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+        val sample = resolveSample(rule)
         return Location(provider).apply {
             latitude = sample.latitude
             longitude = sample.longitude
@@ -51,7 +69,7 @@ internal object LocationParityHooks {
         location: Location,
         rule: IsolationRuleManager.IdentitySpoofRule
     ): Location {
-        val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+        val sample = resolveSample(rule)
         location.latitude = sample.latitude
         location.longitude = sample.longitude
         location.altitude = sample.altitudeMeters
@@ -200,7 +218,7 @@ internal object LocationParityHooks {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
                         if (rule.spoofLocationEnabled) {
-                            val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+                            val sample = resolveSample(rule)
                             param.result = sample.latitude
                         }
                     }
@@ -213,7 +231,7 @@ internal object LocationParityHooks {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
                         if (rule.spoofLocationEnabled) {
-                            val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+                            val sample = resolveSample(rule)
                             param.result = sample.longitude
                         }
                     }
@@ -226,7 +244,7 @@ internal object LocationParityHooks {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
                         if (rule.spoofLocationEnabled) {
-                            val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+                            val sample = resolveSample(rule)
                             param.result = sample.altitudeMeters
                         }
                     }
@@ -239,7 +257,7 @@ internal object LocationParityHooks {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = ruleLookup(currentPkg, xSharedPrefs) ?: return
                         if (rule.spoofLocationEnabled) {
-                            val sample = driftEngine.sample(rule.spoofLatitude, rule.spoofLongitude)
+                            val sample = resolveSample(rule)
                             param.result = sample.accuracyMeters
                         }
                     }

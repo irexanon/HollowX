@@ -62,7 +62,7 @@ class IsoVaultConverters {
         AppIsolationConfig::class,
         AccessAuditLog::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 @TypeConverters(IsoVaultConverters::class)
@@ -243,6 +243,23 @@ abstract class IsoVaultDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `regionPresetId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `gpsDriftEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `gpsDriftMeters` INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `gpsDriftIntervalSec` INTEGER NOT NULL DEFAULT 3")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `sanitizeWifiScans` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `fakeNearbyWifiCount` INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `spoofUnmeteredNetwork` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `preLaunchGuardEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `guardBlockedCountries` TEXT NOT NULL DEFAULT 'CN,RU,IR,KP,BY,CU,SY'")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `guardBlockHttpProxy` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `guardBlockIpMismatch` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_isolation_configs` ADD COLUMN `lastVerifiedExitCountry` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): IsoVaultDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -250,7 +267,7 @@ abstract class IsoVaultDatabase : RoomDatabase() {
                     IsoVaultDatabase::class.java,
                     "isovault_database"
                 )
-                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                     .fallbackToDestructiveMigration()
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .build()

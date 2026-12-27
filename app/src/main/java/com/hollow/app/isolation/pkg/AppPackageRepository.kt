@@ -125,7 +125,19 @@ data class InstalledAppInfo(
     val spoofWifiRssi: Int = -45,
     val spoofWifiLinkSpeed: Int = 866,
     val spoofNetworkCountryIso: String = "us",
-    val spoofNetworkOperatorNumeric: String = "310260"
+    val spoofNetworkOperatorNumeric: String = "310260",
+    val regionPresetId: String = "",
+    val gpsDriftEnabled: Boolean = true,
+    val gpsDriftMeters: Int = 5,
+    val gpsDriftIntervalSec: Int = 3,
+    val sanitizeWifiScans: Boolean = true,
+    val fakeNearbyWifiCount: Int = 5,
+    val spoofUnmeteredNetwork: Boolean = true,
+    val preLaunchGuardEnabled: Boolean = false,
+    val guardBlockedCountries: String = "CN,RU,IR,KP,BY,CU,SY",
+    val guardBlockHttpProxy: Boolean = true,
+    val guardBlockIpMismatch: Boolean = true,
+    val lastVerifiedExitCountry: String = ""
 ) {
     val instanceKey: String
         get() = IsolationRuleManager.instanceKey(packageName, userId)
@@ -302,7 +314,19 @@ class AppPackageRepository(private val context: Context) {
             spoofWifiRssi = config?.spoofWifiRssi ?: -45,
             spoofWifiLinkSpeed = config?.spoofWifiLinkSpeed ?: 866,
             spoofNetworkCountryIso = config?.spoofNetworkCountryIso ?: "us",
-            spoofNetworkOperatorNumeric = config?.spoofNetworkOperatorNumeric ?: "310260"
+            spoofNetworkOperatorNumeric = config?.spoofNetworkOperatorNumeric ?: "310260",
+            regionPresetId = config?.regionPresetId ?: "",
+            gpsDriftEnabled = config?.gpsDriftEnabled ?: true,
+            gpsDriftMeters = config?.gpsDriftMeters ?: 5,
+            gpsDriftIntervalSec = config?.gpsDriftIntervalSec ?: 3,
+            sanitizeWifiScans = config?.sanitizeWifiScans ?: true,
+            fakeNearbyWifiCount = config?.fakeNearbyWifiCount ?: 5,
+            spoofUnmeteredNetwork = config?.spoofUnmeteredNetwork ?: true,
+            preLaunchGuardEnabled = config?.preLaunchGuardEnabled ?: false,
+            guardBlockedCountries = config?.guardBlockedCountries ?: "CN,RU,IR,KP,BY,CU,SY",
+            guardBlockHttpProxy = config?.guardBlockHttpProxy ?: true,
+            guardBlockIpMismatch = config?.guardBlockIpMismatch ?: true,
+            lastVerifiedExitCountry = config?.lastVerifiedExitCountry ?: ""
         )
     }
 

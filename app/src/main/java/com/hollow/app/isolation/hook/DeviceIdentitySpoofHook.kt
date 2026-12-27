@@ -185,8 +185,21 @@ object DeviceIdentitySpoofHook {
             return
         }
 
+        // Capture raw unhooked system baseline BEFORE any spoofing hooks attach
+        PreLaunchEnvironmentGuard.captureRawBaselineOnce()
+
         // Apply Build static fields immediately if rule is active
         applyBuildStaticFieldsOnce(rule)
+
+        // Attach fail-closed Pre-Launch Guard early so blocked environments never render UI
+        PreLaunchEnvironmentGuard.attach(
+            currentPkg = currentPkg,
+            xSharedPrefs = xSharedPrefs,
+            ruleLookup = ::getRuleForPackage,
+            auditReporter = { pkg, cat, reqPath, act, op, resPath ->
+                reportAuditEvent(pkg, cat, reqPath, act, op, resPath)
+            }
+        )
 
         attachSettingsAndSystemPropertiesHooks(lpparam, currentPkg, xSharedPrefs)
         attachTelephonyAndHardwareHooks(lpparam, currentPkg, xSharedPrefs)
@@ -1448,7 +1461,7 @@ object DeviceIdentitySpoofHook {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
                         if (cap == 15 && rule.hideVpnAndProxy) { // NET_CAPABILITY_NOT_VPN
                             param.result = true
-                        } else if (cap == 11 && (rule.hideVpnAndProxy || (rule.isIdentitySpoofed && rule.spoofNetworkType == "WIFI"))) {
+                        } else if (cap == 11 && rule.spoofUnmeteredNetwork && (rule.hideVpnAndProxy || (rule.isIdentitySpoofed && rule.spoofNetworkType == "WIFI"))) {
                             // NET_CAPABILITY_NOT_METERED: conceal metered VPN/cellular signaling
                             param.result = true
                         } else if (rule.isIdentitySpoofed && rule.spoofNetworkType != "REAL") {

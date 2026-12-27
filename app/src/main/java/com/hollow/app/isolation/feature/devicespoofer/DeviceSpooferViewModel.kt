@@ -105,7 +105,19 @@ class DeviceSpooferViewModel(
         spoofWifiLinkSpeed: Int = appInfo.spoofWifiLinkSpeed,
         spoofNetworkCountryIso: String = appInfo.spoofNetworkCountryIso,
         spoofNetworkOperatorNumeric: String = appInfo.spoofNetworkOperatorNumeric,
-        hideCloneEnvironment: Boolean = appInfo.hideCloneEnvironment
+        hideCloneEnvironment: Boolean = appInfo.hideCloneEnvironment,
+        regionPresetId: String = appInfo.regionPresetId,
+        gpsDriftEnabled: Boolean = appInfo.gpsDriftEnabled,
+        gpsDriftMeters: Int = appInfo.gpsDriftMeters,
+        gpsDriftIntervalSec: Int = appInfo.gpsDriftIntervalSec,
+        sanitizeWifiScans: Boolean = appInfo.sanitizeWifiScans,
+        fakeNearbyWifiCount: Int = appInfo.fakeNearbyWifiCount,
+        spoofUnmeteredNetwork: Boolean = appInfo.spoofUnmeteredNetwork,
+        preLaunchGuardEnabled: Boolean = appInfo.preLaunchGuardEnabled,
+        guardBlockedCountries: String = appInfo.guardBlockedCountries,
+        guardBlockHttpProxy: Boolean = appInfo.guardBlockHttpProxy,
+        guardBlockIpMismatch: Boolean = appInfo.guardBlockIpMismatch,
+        lastVerifiedExitCountry: String = appInfo.lastVerifiedExitCountry
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val existing = configRepository.getConfigForInstance(appInfo.packageName, appInfo.userId)
@@ -187,6 +199,18 @@ class DeviceSpooferViewModel(
                 spoofWifiLinkSpeed = spoofWifiLinkSpeed,
                 spoofNetworkCountryIso = spoofNetworkCountryIso.trim(),
                 spoofNetworkOperatorNumeric = spoofNetworkOperatorNumeric.trim(),
+                regionPresetId = regionPresetId.trim(),
+                gpsDriftEnabled = gpsDriftEnabled,
+                gpsDriftMeters = gpsDriftMeters.coerceIn(1, 40),
+                gpsDriftIntervalSec = gpsDriftIntervalSec.coerceIn(1, 30),
+                sanitizeWifiScans = sanitizeWifiScans,
+                fakeNearbyWifiCount = fakeNearbyWifiCount.coerceIn(0, 12),
+                spoofUnmeteredNetwork = spoofUnmeteredNetwork,
+                preLaunchGuardEnabled = preLaunchGuardEnabled,
+                guardBlockedCountries = guardBlockedCountries.trim().ifBlank { "CN,RU,IR,KP,BY,CU,SY" },
+                guardBlockHttpProxy = guardBlockHttpProxy,
+                guardBlockIpMismatch = guardBlockIpMismatch,
+                lastVerifiedExitCountry = lastVerifiedExitCountry.trim(),
                 lastAccessedTimestamp = System.currentTimeMillis()
             )
             configRepository.insertOrUpdateConfig(updated)

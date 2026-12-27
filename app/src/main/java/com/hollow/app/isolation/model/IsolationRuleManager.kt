@@ -156,7 +156,19 @@ object IsolationRuleManager {
         val spoofWifiLinkSpeed: Int = 866,
         val spoofNetworkCountryIso: String = "us",
         val spoofNetworkOperatorNumeric: String = "310260",
-        val hideCloneEnvironment: Boolean = true
+        val hideCloneEnvironment: Boolean = true,
+        val regionPresetId: String = "",
+        val gpsDriftEnabled: Boolean = true,
+        val gpsDriftMeters: Int = 5,
+        val gpsDriftIntervalSec: Int = 3,
+        val sanitizeWifiScans: Boolean = true,
+        val fakeNearbyWifiCount: Int = 5,
+        val spoofUnmeteredNetwork: Boolean = true,
+        val preLaunchGuardEnabled: Boolean = false,
+        val guardBlockedCountries: String = RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES,
+        val guardBlockHttpProxy: Boolean = true,
+        val guardBlockIpMismatch: Boolean = true,
+        val lastVerifiedExitCountry: String = ""
     ) {
         /**
          * Returns true if ANY spoofing, proxying, mock location, or privacy shield feature
@@ -173,6 +185,7 @@ object IsolationRuleManager {
                     fakeBatteryEnabled ||
                     disableAllNetworking ||
                     requireVpnForNetwork ||
+                    preLaunchGuardEnabled ||
                     spoofNetworkType != "REAL" ||
                     (hideRootAndXposed && preset != DeviceProfilePreset.REAL_HARDWARE) ||
                     (hideCloneEnvironment && myUserId > 0)
@@ -455,6 +468,7 @@ object IsolationRuleManager {
                     !cfg.hideAdbAndDevOptions ||
                     !cfg.hideVpnAndProxy ||
                     cfg.blockClipboardRead ||
+                    cfg.preLaunchGuardEnabled ||
                     (cfg.userId > 0 && cfg.hideCloneEnvironment)
 
             if (hasActivePrivacy) {
@@ -580,7 +594,19 @@ object IsolationRuleManager {
                         cfg.spoofWifiLinkSpeed.toString(),                                         // 72
                         sanitizeField(cfg.spoofNetworkCountryIso.ifBlank { "us" }, ""),            // 73
                         sanitizeField(cfg.spoofNetworkOperatorNumeric.ifBlank { "310260" }, ""),   // 74
-                        if (cfg.hideCloneEnvironment) "1" else "0"                                 // 75
+                        if (cfg.hideCloneEnvironment) "1" else "0",                                // 75
+                        sanitizeField(cfg.regionPresetId, ""),                                     // 76
+                        if (cfg.gpsDriftEnabled) "1" else "0",                                     // 77
+                        cfg.gpsDriftMeters.coerceIn(1, 40).toString(),                             // 78
+                        cfg.gpsDriftIntervalSec.coerceIn(1, 30).toString(),                        // 79
+                        if (cfg.sanitizeWifiScans) "1" else "0",                                   // 80
+                        cfg.fakeNearbyWifiCount.coerceIn(0, 12).toString(),                        // 81
+                        if (cfg.spoofUnmeteredNetwork) "1" else "0",                               // 82
+                        if (cfg.preLaunchGuardEnabled) "1" else "0",                               // 83
+                        sanitizeField(cfg.guardBlockedCountries.ifBlank { RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES }, ""), // 84
+                        if (cfg.guardBlockHttpProxy) "1" else "0",                                 // 85
+                        if (cfg.guardBlockIpMismatch) "1" else "0",                                // 86
+                        sanitizeField(cfg.lastVerifiedExitCountry, "")                             // 87
                     ).joinToString("|")
                 )
             }
@@ -697,7 +723,19 @@ object IsolationRuleManager {
                 spoofWifiLinkSpeed = if (p.size > 72) p[72].toIntOrNull() ?: 866 else 866,
                 spoofNetworkCountryIso = if (p.size > 73) p[73] else "us",
                 spoofNetworkOperatorNumeric = if (p.size > 74) p[74] else "310260",
-                hideCloneEnvironment = if (p.size > 75) p[75] == "1" else true
+                hideCloneEnvironment = if (p.size > 75) p[75] == "1" else true,
+                regionPresetId = if (p.size > 76) p[76] else "",
+                gpsDriftEnabled = if (p.size > 77) p[77] == "1" else true,
+                gpsDriftMeters = if (p.size > 78) (p[78].toIntOrNull() ?: 5).coerceIn(1, 40) else 5,
+                gpsDriftIntervalSec = if (p.size > 79) (p[79].toIntOrNull() ?: 3).coerceIn(1, 30) else 3,
+                sanitizeWifiScans = if (p.size > 80) p[80] == "1" else true,
+                fakeNearbyWifiCount = if (p.size > 81) (p[81].toIntOrNull() ?: 5).coerceIn(0, 12) else 5,
+                spoofUnmeteredNetwork = if (p.size > 82) p[82] == "1" else true,
+                preLaunchGuardEnabled = if (p.size > 83) p[83] == "1" else false,
+                guardBlockedCountries = if (p.size > 84 && p[84].isNotBlank()) p[84] else RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES,
+                guardBlockHttpProxy = if (p.size > 85) p[85] == "1" else true,
+                guardBlockIpMismatch = if (p.size > 86) p[86] == "1" else true,
+                lastVerifiedExitCountry = if (p.size > 87) p[87] else ""
             )
         }
         return out

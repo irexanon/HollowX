@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.model.DeviceProfilePreset
 import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.model.RegionPresetCatalog
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.ui.components.GroupedList
 import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
@@ -220,13 +221,59 @@ fun ConfigurePrivacyCategorizedScreen(
     var hideCloneEnvironment by remember(appInfo.instanceKey) {
         mutableStateOf(appInfo.hideCloneEnvironment)
     }
+    var selectedRegionPresetId by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.regionPresetId)
+    }
+    var spoofTimezoneId by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofTimezoneId)
+    }
+    var spoofLocaleTag by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofLocaleTag)
+    }
+    var spoofLocationEnabled by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofLocationEnabled)
+    }
+    var spoofLatitude by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofLatitude)
+    }
+    var spoofLongitude by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofLongitude)
+    }
+    var gpsDriftEnabled by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.gpsDriftEnabled)
+    }
+    var gpsDriftMeters by remember(appInfo.instanceKey) {
+        mutableFloatStateOf(appInfo.gpsDriftMeters.coerceIn(1, 25).toFloat())
+    }
+    var sanitizeWifiScans by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.sanitizeWifiScans)
+    }
+    var fakeNearbyWifiCount by remember(appInfo.instanceKey) {
+        mutableFloatStateOf(appInfo.fakeNearbyWifiCount.coerceIn(0, 10).toFloat())
+    }
+    var spoofUnmeteredNetwork by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.spoofUnmeteredNetwork)
+    }
+    var preLaunchGuardEnabled by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.preLaunchGuardEnabled)
+    }
+    var guardBlockedCountries by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.guardBlockedCountries.ifBlank { RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES })
+    }
+    var guardBlockHttpProxy by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.guardBlockHttpProxy)
+    }
+    var guardBlockIpMismatch by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.guardBlockIpMismatch)
+    }
 
     val saveConfiguration = {
         val effectiveEnabled = spoofModelEnabled || spoofIdsEnabled ||
                 spoofNetworkEnabled || spoofGpuFingerprint ||
                 spoofWebRtc || spoofCanvasNoise || blockClipboardRead ||
                 preventScreenshots || fakeBatteryEnabled || anonymizeSensors ||
-                hideCloneEnvironment
+                hideCloneEnvironment || preLaunchGuardEnabled ||
+                spoofTimezoneId.isNotBlank() || spoofLocaleTag.isNotBlank()
 
         viewModel.saveAppIdentitySpoofConfig(
             appInfo = appInfo,
@@ -246,9 +293,9 @@ fun ConfigurePrivacyCategorizedScreen(
             hideAdbAndDevOptions = hideAdbAndDevOptions,
             hideVpnAndProxy = hideVpnAndProxy,
             blockClipboardRead = blockClipboardRead,
-            spoofLocationEnabled = appInfo.spoofLocationEnabled,
-            spoofLatitude = appInfo.spoofLatitude,
-            spoofLongitude = appInfo.spoofLongitude,
+            spoofLocationEnabled = spoofLocationEnabled,
+            spoofLatitude = spoofLatitude,
+            spoofLongitude = spoofLongitude,
             hideMockLocation = appInfo.hideMockLocation,
             preventScreenshots = preventScreenshots,
             hideOtherApps = appInfo.hideOtherApps,
@@ -274,8 +321,8 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofRamGb = appInfo.spoofRamGb,
             spoofScreenResolution = appInfo.spoofScreenResolution,
             spoofScreenDpi = appInfo.spoofScreenDpi,
-            spoofTimezoneId = appInfo.spoofTimezoneId,
-            spoofLocaleTag = appInfo.spoofLocaleTag,
+            spoofTimezoneId = spoofTimezoneId.trim(),
+            spoofLocaleTag = spoofLocaleTag.trim(),
             customUserAgent = appInfo.customUserAgent,
             spoofWebRtc = spoofWebRtc,
             spoofCanvasNoise = spoofCanvasNoise,
@@ -294,7 +341,17 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofWifiLinkSpeed = spoofWifiLinkSpeed,
             spoofNetworkCountryIso = if (spoofNetworkEnabled) countryIso.trim() else "us",
             spoofNetworkOperatorNumeric = if (spoofNetworkEnabled) simOperator.trim() else "",
-            hideCloneEnvironment = hideCloneEnvironment
+            hideCloneEnvironment = hideCloneEnvironment,
+            regionPresetId = selectedRegionPresetId,
+            gpsDriftEnabled = gpsDriftEnabled,
+            gpsDriftMeters = gpsDriftMeters.toInt(),
+            sanitizeWifiScans = sanitizeWifiScans,
+            fakeNearbyWifiCount = fakeNearbyWifiCount.toInt(),
+            spoofUnmeteredNetwork = spoofUnmeteredNetwork,
+            preLaunchGuardEnabled = preLaunchGuardEnabled,
+            guardBlockedCountries = guardBlockedCountries.trim().ifBlank { RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES },
+            guardBlockHttpProxy = guardBlockHttpProxy,
+            guardBlockIpMismatch = guardBlockIpMismatch
         )
         onBack()
     }
@@ -429,6 +486,81 @@ fun ConfigurePrivacyCategorizedScreen(
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
             // SECTION 1: IDENTITY & HARDWARE
+            // SECTION 0: 1-TAP REGION & ENVIRONMENT PRESET
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NativeSectionHeader(title = "1-TAP REGION PRESET")
+                    GroupedList {
+                        add {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Lock carrier, SIM MCC/MNC, country ISO, timezone, locale & GPS city in one tap",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    RegionPresetCatalog.PRESETS.forEach { rp ->
+                                        val isSelected = selectedRegionPresetId == rp.id
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                selectedRegionPresetId = rp.id
+                                                spoofNetworkEnabled = true
+                                                carrierName = rp.carrierName
+                                                simOperator = rp.simOperatorNumeric
+                                                countryIso = rp.countryIso
+                                                spoofTimezoneId = rp.timezoneId
+                                                spoofLocaleTag = rp.localeTag
+                                                spoofLocationEnabled = true
+                                                spoofLatitude = rp.latitude
+                                                spoofLongitude = rp.longitude
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = "${rp.countryIso.uppercase()} • ${rp.city}",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("region_preset_${rp.id}")
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        NativeInputField(
+                                            label = "Timezone (IANA)",
+                                            value = spoofTimezoneId,
+                                            onValueChange = { spoofTimezoneId = it }
+                                        )
+                                    }
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        NativeInputField(
+                                            label = "Locale (BCP-47)",
+                                            value = spoofLocaleTag,
+                                            onValueChange = { spoofLocaleTag = it }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     NativeSectionHeader(title = "IDENTITY & HARDWARE")
@@ -955,6 +1087,114 @@ fun ConfigurePrivacyCategorizedScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // SECTION 5B: PRE-LAUNCH GUARD & ENVIRONMENT PARITY
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NativeSectionHeader(title = "PRE-LAUNCH GUARD & PARITY")
+                    GroupedList {
+                        add {
+                            NativeSwitchRow(
+                                title = "Fail-Closed Pre-Launch Guard",
+                                subtitle = "Block app UI before render on country, proxy, or exit-IP leak",
+                                checked = preLaunchGuardEnabled,
+                                onCheckedChange = { preLaunchGuardEnabled = it },
+                                modifier = Modifier
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("switch_prelaunch_guard")
+                            )
+                        }
+                        if (preLaunchGuardEnabled) {
+                            add {
+                                NativeSwitchRow(
+                                    title = "Block Non-TUN HTTP Proxy",
+                                    subtitle = "Reject launch if manual HTTP proxy leaks without TUN VPN",
+                                    checked = guardBlockHttpProxy,
+                                    onCheckedChange = { guardBlockHttpProxy = it },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                            add {
+                                NativeSwitchRow(
+                                    title = "Block Exit-IP Region Mismatch",
+                                    subtitle = "Enforce verified exit IP matches target country & is not blocked",
+                                    checked = guardBlockIpMismatch,
+                                    onCheckedChange = { guardBlockIpMismatch = it },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                            add {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    NativeInputField(
+                                        label = "Blocked Countries (ISO-2 CSV)",
+                                        value = guardBlockedCountries,
+                                        onValueChange = { guardBlockedCountries = it.uppercase() }
+                                    )
+                                }
+                            }
+                        }
+                        add {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                NativeSwitchRow(
+                                    title = "Natural GPS Micro-Drift",
+                                    subtitle = if (gpsDriftEnabled) "Smooth ±${gpsDriftMeters.toInt()}m GNSS jitter" else "Static fixed coordinates",
+                                    checked = gpsDriftEnabled,
+                                    onCheckedChange = { gpsDriftEnabled = it },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                                if (gpsDriftEnabled) {
+                                    Slider(
+                                        value = gpsDriftMeters,
+                                        onValueChange = { gpsDriftMeters = it },
+                                        valueRange = 1f..25f,
+                                        steps = 23,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                        add {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                NativeSwitchRow(
+                                    title = "Sanitize Nearby Wi-Fi Scans",
+                                    subtitle = if (sanitizeWifiScans) {
+                                        if (fakeNearbyWifiCount.toInt() == 0) "Hide all nearby APs" else "Emit ${fakeNearbyWifiCount.toInt()} synthetic regional APs"
+                                    } else "Allow real nearby scan results",
+                                    checked = sanitizeWifiScans,
+                                    onCheckedChange = { sanitizeWifiScans = it },
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                                if (sanitizeWifiScans) {
+                                    Slider(
+                                        value = fakeNearbyWifiCount,
+                                        onValueChange = { fakeNearbyWifiCount = it },
+                                        valueRange = 0f..10f,
+                                        steps = 9,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                        add {
+                            NativeSwitchRow(
+                                title = "Unmetered Network Masking",
+                                subtitle = "Report NET_CAPABILITY_NOT_METERED while hiding VPN/cellular",
+                                checked = spoofUnmeteredNetwork,
+                                onCheckedChange = { spoofUnmeteredNetwork = it },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
