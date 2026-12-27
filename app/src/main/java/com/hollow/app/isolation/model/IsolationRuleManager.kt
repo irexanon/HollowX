@@ -174,6 +174,32 @@ object IsolationRuleManager {
          * Returns true if ANY spoofing, proxying, mock location, or privacy shield feature
          * is explicitly enabled for this package instance. If false, LSPosed MUST NOT hook this app!
          */
+        /**
+         * True ONLY when Phone Model / Hardware Build spoofing is explicitly enabled
+         * (100% independent of Device ID spoofing).
+         */
+        fun isDeviceModelSpoofActive(): Boolean {
+            if (!isIdentitySpoofed) return false
+            return preset != DeviceProfilePreset.REAL_HARDWARE ||
+                brand.isNotBlank() ||
+                model.isNotBlank() ||
+                device.isNotBlank() ||
+                fingerprint.isNotBlank()
+        }
+
+        /**
+         * True ONLY when Device Identifier spoofing (Android ID / IMEI / Ad ID / MAC / Serial)
+         * is explicitly enabled (100% independent of Phone Model spoofing).
+         */
+        fun isDeviceIdsSpoofActive(): Boolean {
+            if (!isIdentitySpoofed) return false
+            return androidId.isNotBlank() ||
+                imei.isNotBlank() ||
+                advertisingId.isNotBlank() ||
+                macAddress.isNotBlank() ||
+                serial.isNotBlank()
+        }
+
         fun hasAnyActiveFeature(): Boolean {
             val myUserId = android.os.Process.myUid() / 100_000
             return isIdentitySpoofed ||
@@ -473,32 +499,39 @@ object IsolationRuleManager {
 
             if (hasActivePrivacy) {
                 val preset = cfg.deviceProfilePreset
-                val useRealBase = preset == DeviceProfilePreset.REAL_HARDWARE
-                val brand = sanitizeField(cfg.spoofBrand.ifBlank { if (useRealBase) realHw.brand else preset.brand })
-                val manufacturer = sanitizeField(cfg.spoofManufacturer.ifBlank {
-                    if (cfg.spoofBrand.isNotBlank()) cfg.spoofBrand else if (useRealBase) realHw.manufacturer else preset.manufacturer
-                })
-                val model = sanitizeField(cfg.spoofModel.ifBlank { if (useRealBase) realHw.model else preset.model })
-                val device = sanitizeField(cfg.spoofDevice.ifBlank { if (useRealBase) realHw.device else preset.device })
-                val product = sanitizeField(cfg.spoofProduct.ifBlank { if (useRealBase) realHw.product else preset.product })
-                val board = sanitizeField(cfg.spoofBoard.ifBlank { if (useRealBase) realHw.board else preset.board })
-                val fingerprint = sanitizeField(cfg.spoofFingerprint.ifBlank { if (useRealBase) realHw.fingerprint else preset.fingerprint })
-                val androidId = sanitizeField(cfg.spoofAndroidId.ifBlank { realHw.androidId }, "")
-                val imei = sanitizeField(cfg.spoofImei.ifBlank { generateLuhnImei() }, "")
-                val adId = sanitizeField(cfg.spoofAdvertisingId.ifBlank { generateAdvertisingId() }, "")
-                val mac = sanitizeField(cfg.spoofMacAddress.ifBlank { generateMacAddress() }, "")
-                val carrier = sanitizeField(cfg.spoofCarrierName.ifBlank { realHw.carrierName })
-                val simOp = sanitizeField(cfg.spoofSimOperator.ifBlank { realHw.simOperator }, "")
-                val serial = sanitizeField(cfg.spoofSerial.ifBlank { realHw.serial }, "")
+                val isModelActive = preset != DeviceProfilePreset.REAL_HARDWARE ||
+                    cfg.spoofBrand.isNotBlank() ||
+                    cfg.spoofModel.isNotBlank() ||
+                    cfg.spoofDevice.isNotBlank() ||
+                    cfg.spoofFingerprint.isNotBlank()
 
-                val hardware = sanitizeField(cfg.spoofHardware.ifBlank { if (useRealBase) realHw.hardware else board })
-                val bootloader = sanitizeField(cfg.spoofBootloader.ifBlank { realHw.bootloader })
-                val gpuVendor = sanitizeField(cfg.spoofGpuVendor.ifBlank { if (useRealBase) realHw.glVendor else preset.glVendor })
-                val gpuRenderer = sanitizeField(cfg.spoofGpuRenderer.ifBlank { if (useRealBase) realHw.glRenderer else preset.glRenderer })
-                val cpuCores = if (cfg.spoofCpuCores > 0) cfg.spoofCpuCores else realHw.cpuCores
-                val ramGb = if (cfg.spoofRamGb > 0) cfg.spoofRamGb else realHw.ramGb
-                val screenRes = sanitizeField(cfg.spoofScreenResolution.ifBlank { realHw.screenResolution }, "")
-                val screenDpi = if (cfg.spoofScreenDpi > 0) cfg.spoofScreenDpi else realHw.screenDpi
+                val brand = if (isModelActive) sanitizeField(cfg.spoofBrand.ifBlank { preset.brand }) else ""
+                val manufacturer = if (isModelActive) sanitizeField(
+                    cfg.spoofManufacturer.ifBlank { cfg.spoofBrand.ifBlank { preset.manufacturer } }
+                ) else ""
+                val model = if (isModelActive) sanitizeField(cfg.spoofModel.ifBlank { preset.model }) else ""
+                val device = if (isModelActive) sanitizeField(cfg.spoofDevice.ifBlank { preset.device }) else ""
+                val product = if (isModelActive) sanitizeField(cfg.spoofProduct.ifBlank { preset.product }) else ""
+                val board = if (isModelActive) sanitizeField(cfg.spoofBoard.ifBlank { preset.board }) else ""
+                val fingerprint = if (isModelActive) sanitizeField(cfg.spoofFingerprint.ifBlank { preset.fingerprint }) else ""
+
+                // Device IDs stay blank when Device ID spoofing is OFF (100% independent of Phone Model)
+                val androidId = sanitizeField(cfg.spoofAndroidId, "")
+                val imei = sanitizeField(cfg.spoofImei, "")
+                val adId = sanitizeField(cfg.spoofAdvertisingId, "")
+                val mac = sanitizeField(cfg.spoofMacAddress, "")
+                val carrier = sanitizeField(cfg.spoofCarrierName, "")
+                val simOp = sanitizeField(cfg.spoofSimOperator, "")
+                val serial = sanitizeField(cfg.spoofSerial, "")
+
+                val hardware = if (isModelActive) sanitizeField(cfg.spoofHardware.ifBlank { board }) else ""
+                val bootloader = if (isModelActive) sanitizeField(cfg.spoofBootloader, "") else ""
+                val gpuVendor = sanitizeField(cfg.spoofGpuVendor.ifBlank { if (isModelActive) preset.glVendor else "" })
+                val gpuRenderer = sanitizeField(cfg.spoofGpuRenderer.ifBlank { if (isModelActive) preset.glRenderer else "" })
+                val cpuCores = if (isModelActive && cfg.spoofCpuCores > 0) cfg.spoofCpuCores else 0
+                val ramGb = if (isModelActive && cfg.spoofRamGb > 0) cfg.spoofRamGb else 0
+                val screenRes = if (isModelActive) sanitizeField(cfg.spoofScreenResolution, "") else ""
+                val screenDpi = if (isModelActive && cfg.spoofScreenDpi > 0) cfg.spoofScreenDpi else 0
 
                 val server = VpnProxyPresets.findById(
                     cfg.proxyServerId.ifBlank { settings.activeProxyServerId },
@@ -508,12 +541,12 @@ object IsolationRuleManager {
                 val tzId = sanitizeField(when {
                     effectiveVpnActive && cfg.matchTimezoneWithIp && server != null -> server.timezoneId
                     cfg.spoofTimezoneId.isNotBlank() -> cfg.spoofTimezoneId
-                    else -> realHw.timezoneId
+                    else -> ""
                 }, "")
                 val localeTag = sanitizeField(when {
                     effectiveVpnActive && cfg.matchTimezoneWithIp && server != null -> server.localeTag
                     cfg.spoofLocaleTag.isNotBlank() -> cfg.spoofLocaleTag
-                    else -> realHw.localeTag
+                    else -> ""
                 }, "")
 
                 val instKey = sanitizeField(cfg.instanceKey.ifBlank { instanceKey(cfg.packageName, cfg.userId) }, "")
@@ -592,8 +625,8 @@ object IsolationRuleManager {
                         sanitizeField(cfg.spoofWifiBssidValue, ""),                                // 70
                         cfg.spoofWifiRssi.toString(),                                              // 71
                         cfg.spoofWifiLinkSpeed.toString(),                                         // 72
-                        sanitizeField(cfg.spoofNetworkCountryIso.ifBlank { "us" }, ""),            // 73
-                        sanitizeField(cfg.spoofNetworkOperatorNumeric.ifBlank { "310260" }, ""),   // 74
+                        sanitizeField(cfg.spoofNetworkCountryIso, ""),                             // 73
+                        sanitizeField(cfg.spoofNetworkOperatorNumeric, ""),                        // 74
                         if (cfg.hideCloneEnvironment) "1" else "0",                                // 75
                         sanitizeField(cfg.regionPresetId, ""),                                     // 76
                         if (cfg.gpsDriftEnabled) "1" else "0",                                     // 77
@@ -650,13 +683,13 @@ object IsolationRuleManager {
                 userId = uid,
                 instanceKey = rawKey,
                 preset = preset,
-                brand = p[2].ifBlank { preset.brand },
-                manufacturer = p[3].ifBlank { preset.manufacturer },
-                model = p[4].ifBlank { preset.model },
-                device = p[5].ifBlank { preset.device },
-                product = p[6].ifBlank { preset.product },
-                board = p[7].ifBlank { preset.board },
-                fingerprint = p[8].ifBlank { preset.fingerprint },
+                brand = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[2] else p[2].ifBlank { preset.brand },
+                manufacturer = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[3] else p[3].ifBlank { preset.manufacturer },
+                model = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[4] else p[4].ifBlank { preset.model },
+                device = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[5] else p[5].ifBlank { preset.device },
+                product = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[6] else p[6].ifBlank { preset.product },
+                board = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[7] else p[7].ifBlank { preset.board },
+                fingerprint = if (preset == DeviceProfilePreset.REAL_HARDWARE) p[8] else p[8].ifBlank { preset.fingerprint },
                 androidId = p[9],
                 imei = p[10],
                 advertisingId = p[11],
@@ -685,7 +718,7 @@ object IsolationRuleManager {
                 anonymizeSensors = if (p.size > 34) p[34] == "1" else true,
                 blockCellTowerTracking = if (p.size > 35) p[35] == "1" else true,
                 autoSyncTimezone = if (p.size > 36) p[36] == "1" else true,
-                hardware = if (p.size > 37) p[37].ifBlank { preset.board } else preset.board,
+                hardware = if (p.size > 37) { if (preset == DeviceProfilePreset.REAL_HARDWARE) p[37] else p[37].ifBlank { preset.board } } else if (preset == DeviceProfilePreset.REAL_HARDWARE) "" else preset.board,
                 bootloader = if (p.size > 38) p[38] else "unknown",
                 gpuVendor = if (p.size > 39) p[39].ifBlank { preset.glVendor } else preset.glVendor,
                 gpuRenderer = if (p.size > 40) p[40].ifBlank { preset.glRenderer } else preset.glRenderer,
@@ -693,8 +726,8 @@ object IsolationRuleManager {
                 ramGb = if (p.size > 42) p[42].toIntOrNull() ?: 8 else 8,
                 screenResolution = if (p.size > 43) p[43].ifBlank { "1080x2400" } else "1080x2400",
                 screenDpi = if (p.size > 44) p[44].toIntOrNull() ?: 420 else 420,
-                timezoneId = if (p.size > 45) p[45].ifBlank { "America/New_York" } else "America/New_York",
-                localeTag = if (p.size > 46) p[46].ifBlank { "en-US" } else "en-US",
+                timezoneId = if (p.size > 45) p[45] else "",
+                localeTag = if (p.size > 46) p[46] else "",
                 customUserAgent = if (p.size > 47) p[47] else "",
                 spoofWebRtc = if (p.size > 48) p[48] == "1" else true,
                 spoofCanvasNoise = if (p.size > 49) p[49] == "1" else true,
@@ -721,8 +754,8 @@ object IsolationRuleManager {
                 spoofWifiBssidValue = if (p.size > 70) p[70] else "",
                 spoofWifiRssi = if (p.size > 71) p[71].toIntOrNull() ?: -45 else -45,
                 spoofWifiLinkSpeed = if (p.size > 72) p[72].toIntOrNull() ?: 866 else 866,
-                spoofNetworkCountryIso = if (p.size > 73) p[73] else "us",
-                spoofNetworkOperatorNumeric = if (p.size > 74) p[74] else "310260",
+                spoofNetworkCountryIso = if (p.size > 73) p[73] else "",
+                spoofNetworkOperatorNumeric = if (p.size > 74) p[74] else "",
                 hideCloneEnvironment = if (p.size > 75) p[75] == "1" else true,
                 regionPresetId = if (p.size > 76) p[76] else "",
                 gpsDriftEnabled = if (p.size > 77) p[77] == "1" else true,

@@ -94,12 +94,28 @@ fun ConfigurePrivacyCategorizedScreen(
 
     BackHandler { onBack() }
 
-    // Independent Toggles: Phone Model, Device IDs & Network Spoof
+    // 100% Independent Toggles: Phone Model, Device IDs & Network Spoof
     var spoofModelEnabled by remember(appInfo.instanceKey) {
-        mutableStateOf(appInfo.isIdentitySpoofed && appInfo.spoofModel.isNotBlank())
+        mutableStateOf(
+            appInfo.isIdentitySpoofed && (
+                appInfo.deviceProfilePreset != DeviceProfilePreset.REAL_HARDWARE ||
+                appInfo.spoofBrand.isNotBlank() ||
+                appInfo.spoofModel.isNotBlank() ||
+                appInfo.spoofDevice.isNotBlank() ||
+                appInfo.spoofFingerprint.isNotBlank()
+            )
+        )
     }
     var spoofIdsEnabled by remember(appInfo.instanceKey) {
-        mutableStateOf(appInfo.isIdentitySpoofed && (appInfo.spoofAndroidId.isNotBlank() || appInfo.spoofImei.isNotBlank()))
+        mutableStateOf(
+            appInfo.isIdentitySpoofed && (
+                appInfo.spoofAndroidId.isNotBlank() ||
+                appInfo.spoofImei.isNotBlank() ||
+                appInfo.spoofAdvertisingId.isNotBlank() ||
+                appInfo.spoofMacAddress.isNotBlank() ||
+                appInfo.spoofSerial.isNotBlank()
+            )
+        )
     }
     var spoofNetworkEnabled by remember(appInfo.instanceKey) {
         mutableStateOf(
@@ -108,10 +124,12 @@ fun ConfigurePrivacyCategorizedScreen(
                 appInfo.spoofWifiSsid.isNotBlank() ||
                 appInfo.spoofWifiBssidValue.isNotBlank() ||
                 appInfo.blockCellTowerTracking ||
-                appInfo.spoofCarrierName.isNotBlank()
+                appInfo.spoofCarrierName.isNotBlank() ||
+                appInfo.spoofNetworkCountryIso.isNotBlank()
             )
         )
     }
+    var showRegionTzEditor by remember(appInfo.instanceKey) { mutableStateOf(false) }
 
     // Hardware Model Preset & Properties
     var selectedPreset by remember(appInfo.instanceKey) {
@@ -214,7 +232,7 @@ fun ConfigurePrivacyCategorizedScreen(
         mutableStateOf(appInfo.spoofSimOperator.ifBlank { realHw.simOperator.ifBlank { "310260" } })
     }
     var countryIso by remember(appInfo.instanceKey) {
-        mutableStateOf(appInfo.spoofNetworkCountryIso.ifBlank { "us" })
+        mutableStateOf(appInfo.spoofNetworkCountryIso)
     }
     var blockCellTowerTracking by remember(appInfo.instanceKey) {
         mutableStateOf(appInfo.blockCellTowerTracking)
@@ -287,17 +305,18 @@ fun ConfigurePrivacyCategorizedScreen(
         viewModel.saveAppIdentitySpoofConfig(
             appInfo = appInfo,
             enabled = effectiveEnabled,
+            spoofIdsEnabled = spoofIdsEnabled,
             preset = if (spoofModelEnabled) selectedPreset else DeviceProfilePreset.REAL_HARDWARE,
-            brand = if (spoofModelEnabled) brand else realHw.brand,
-            model = if (spoofModelEnabled) model else realHw.model,
-            device = if (spoofModelEnabled) device else realHw.device,
-            androidId = if (spoofIdsEnabled) androidId else realHw.androidId,
-            imei = if (spoofIdsEnabled) imei else "",
-            advertisingId = if (spoofIdsEnabled) advertisingId else "",
-            macAddress = if (spoofIdsEnabled) macAddress else "",
+            brand = if (spoofModelEnabled) brand.trim() else "",
+            model = if (spoofModelEnabled) model.trim() else "",
+            device = if (spoofModelEnabled) device.trim() else "",
+            androidId = if (spoofIdsEnabled) androidId.trim() else "",
+            imei = if (spoofIdsEnabled) imei.trim() else "",
+            advertisingId = if (spoofIdsEnabled) advertisingId.trim() else "",
+            macAddress = if (spoofIdsEnabled) macAddress.trim() else "",
             carrierName = if (spoofNetworkEnabled) carrierName.trim() else "",
             simOperator = if (spoofNetworkEnabled) simOperator.trim() else "",
-            serial = if (spoofIdsEnabled) serial else realHw.serial,
+            serial = if (spoofIdsEnabled) serial.trim() else "",
             hideRootAndXposed = hideRootAndXposed,
             hideAdbAndDevOptions = hideAdbAndDevOptions,
             hideVpnAndProxy = hideVpnAndProxy,
@@ -318,18 +337,18 @@ fun ConfigurePrivacyCategorizedScreen(
             anonymizeSensors = anonymizeSensors,
             blockCellTowerTracking = if (spoofNetworkEnabled) blockCellTowerTracking else false,
             autoSyncTimezone = appInfo.autoSyncTimezone,
-            spoofManufacturer = if (spoofModelEnabled) manufacturer else realHw.manufacturer,
-            spoofProduct = if (spoofModelEnabled) selectedPreset.product else realHw.product,
-            spoofBoard = if (spoofModelEnabled) selectedPreset.board else realHw.board,
-            spoofHardware = if (spoofModelEnabled) selectedPreset.board else realHw.hardware,
-            spoofBootloader = appInfo.spoofBootloader,
-            spoofFingerprint = if (spoofModelEnabled) selectedPreset.fingerprint else realHw.fingerprint,
-            spoofGpuVendor = gpuVendor,
-            spoofGpuRenderer = gpuRenderer,
-            spoofCpuCores = appInfo.spoofCpuCores,
-            spoofRamGb = appInfo.spoofRamGb,
-            spoofScreenResolution = appInfo.spoofScreenResolution,
-            spoofScreenDpi = appInfo.spoofScreenDpi,
+            spoofManufacturer = if (spoofModelEnabled) manufacturer.trim() else "",
+            spoofProduct = if (spoofModelEnabled) selectedPreset.product else "",
+            spoofBoard = if (spoofModelEnabled) selectedPreset.board else "",
+            spoofHardware = if (spoofModelEnabled) selectedPreset.board else "",
+            spoofBootloader = if (spoofModelEnabled) appInfo.spoofBootloader else "",
+            spoofFingerprint = if (spoofModelEnabled) selectedPreset.fingerprint else "",
+            spoofGpuVendor = if (spoofGpuFingerprint) gpuVendor else "",
+            spoofGpuRenderer = if (spoofGpuFingerprint) gpuRenderer else "",
+            spoofCpuCores = if (spoofModelEnabled) appInfo.spoofCpuCores else 0,
+            spoofRamGb = if (spoofModelEnabled) appInfo.spoofRamGb else 0,
+            spoofScreenResolution = if (spoofModelEnabled) appInfo.spoofScreenResolution else "",
+            spoofScreenDpi = if (spoofModelEnabled) appInfo.spoofScreenDpi else 0,
             spoofTimezoneId = spoofTimezoneId.trim(),
             spoofLocaleTag = spoofLocaleTag.trim(),
             customUserAgent = appInfo.customUserAgent,
@@ -340,7 +359,7 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofFontEnumeration = appInfo.spoofFontEnumeration,
             privacyProfileId = appInfo.privacyProfileId,
             deadmanSwitchEnabled = deadmanSwitchEnabled,
-            spoofDrmWidevine = appInfo.spoofDrmWidevine,
+            spoofDrmWidevine = spoofIdsEnabled,
             sensorBiasNeutralizer = anonymizeSensors,
             spoofWifiBssid = spoofNetworkEnabled,
             spoofNetworkType = if (spoofNetworkEnabled) spoofNetworkType else "REAL",
@@ -348,7 +367,7 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofWifiBssidValue = if (spoofNetworkEnabled) spoofWifiBssidValue.trim() else "",
             spoofWifiRssi = spoofWifiRssi.toInt(),
             spoofWifiLinkSpeed = spoofWifiLinkSpeed,
-            spoofNetworkCountryIso = if (spoofNetworkEnabled) countryIso.trim() else "us",
+            spoofNetworkCountryIso = if (spoofNetworkEnabled) countryIso.trim() else "",
             spoofNetworkOperatorNumeric = if (spoofNetworkEnabled) simOperator.trim() else "",
             hideCloneEnvironment = hideCloneEnvironment,
             regionPresetId = selectedRegionPresetId,
@@ -474,6 +493,27 @@ fun ConfigurePrivacyCategorizedScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+                IconButton(
+                    onClick = saveAndRelaunch,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("btn_save_and_relaunch_app")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Save and Relaunch ${appInfo.appName}",
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.width(2.dp))
                 Button(
                     onClick = saveConfiguration,
@@ -504,246 +544,12 @@ fun ConfigurePrivacyCategorizedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            // EFFECTIVE ENVIRONMENT BENTO PREVIEW GRID + DIRECT MAP TAP + SAVE & LAUNCH
-            item(key = "active_profile_summary_card") {
-                val matchedRegion = RegionPresetCatalog.findById(selectedRegionPresetId)
-                val regionTitle = matchedRegion?.let { "${it.countryIso.uppercase()} • ${it.city}" }
-                    ?: countryIso.trim().uppercase().ifBlank { "Host Region" }
-                val carrierSub = if (carrierName.isNotBlank()) {
-                    "$carrierName${if (simOperator.isNotBlank()) " ($simOperator)" else ""}"
-                } else {
-                    "Host Carrier"
-                }
-                val tzDisplay = spoofTimezoneId.trim().ifBlank { "Auto Timezone" }
-                val localeDisplay = spoofLocaleTag.trim().ifBlank { "Auto Locale" }
-                val modelDisplay = if (spoofModelEnabled && model.isNotBlank()) "$brand $model".trim() else "Real Hardware"
-                val guardDisplay = if (preLaunchGuardEnabled) "Guard ON" else "Guard OFF"
-                val shieldDisplay = if (hideVpnAndProxy) "VPN Masked" else "VPN Visible"
-                val coordDisplay = if (spoofLocationEnabled) {
-                    val driftTxt = if (gpsDriftEnabled) "±${gpsDriftMeters.toInt()}m drift" else "static"
-                    String.format(Locale.US, "%.4f, %.4f (%s)", spoofLatitude, spoofLongitude, driftTxt)
-                } else {
-                    "Using real device location"
-                }
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("active_profile_summary_card")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = scheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Region & Carrier",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = regionTitle,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = carrierSub,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = scheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Locale & Timezone",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = localeDisplay,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = tzDisplay,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = scheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Device Model",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = modelDisplay,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = scheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Shield Status",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "$guardDisplay • $shieldDisplay",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = scheme.surfaceContainerLow,
-                        border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "Virtual Location",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = coordDisplay,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            FilledTonalButton(
-                                onClick = { showInlineMapPicker = true },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("btn_inline_pick_on_map")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LocationOn,
-                                    contentDescription = "Pick on map",
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Map",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = saveAndRelaunch,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("btn_save_and_relaunch_app")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Save and Relaunch",
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Save & Relaunch ${appInfo.appName}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // SECTION 0: 1-TAP REGION & ENVIRONMENT PRESET (Unified HollowX White Pills + Full-Width Inputs)
-            item {
+            // SECTION 0: COMPACT 1-TAP REGION PRESET (Progressive Disclosure — zero clutter by default)
+            item(key = "region_preset_section") {
+                val hasActiveRegionOrTz = selectedRegionPresetId.isNotBlank() ||
+                    spoofLocationEnabled ||
+                    spoofTimezoneId.isNotBlank() ||
+                    spoofLocaleTag.isNotBlank()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -751,22 +557,55 @@ fun ConfigurePrivacyCategorizedScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         NativeSectionHeader(title = "1-TAP REGION PRESET")
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = scheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { showRegionLibrary = true }
-                                .testTag("btn_open_region_library")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "Browse all (${RegionPresetCatalog.PRESETS.size})",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (spoofLocationEnabled) scheme.primary else scheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { showInlineMapPicker = true }
+                                    .testTag("btn_inline_pick_on_map")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = "Pick location on map",
+                                        tint = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "Map",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = scheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { showRegionLibrary = true }
+                                    .testTag("btn_open_region_library")
+                            ) {
+                                Text(
+                                    text = "All (${RegionPresetCatalog.PRESETS.size})",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                     GroupedList {
@@ -777,11 +616,6 @@ fun ConfigurePrivacyCategorizedScreen(
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = "Lock carrier, SIM MCC/MNC, country ISO, timezone, locale & GPS city in one tap",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant
-                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -797,16 +631,23 @@ fun ConfigurePrivacyCategorizedScreen(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .clickable {
-                                                    selectedRegionPresetId = rp.id
-                                                    spoofNetworkEnabled = true
-                                                    carrierName = rp.carrierName
-                                                    simOperator = rp.simOperatorNumeric
-                                                    countryIso = rp.countryIso
-                                                    spoofTimezoneId = rp.timezoneId
-                                                    spoofLocaleTag = rp.localeTag
-                                                    spoofLocationEnabled = true
-                                                    spoofLatitude = rp.latitude
-                                                    spoofLongitude = rp.longitude
+                                                    if (isSelected) {
+                                                        selectedRegionPresetId = ""
+                                                        spoofTimezoneId = ""
+                                                        spoofLocaleTag = ""
+                                                        spoofLocationEnabled = false
+                                                    } else {
+                                                        selectedRegionPresetId = rp.id
+                                                        spoofNetworkEnabled = true
+                                                        carrierName = rp.carrierName
+                                                        simOperator = rp.simOperatorNumeric
+                                                        countryIso = rp.countryIso
+                                                        spoofTimezoneId = rp.timezoneId
+                                                        spoofLocaleTag = rp.localeTag
+                                                        spoofLocationEnabled = true
+                                                        spoofLatitude = rp.latitude
+                                                        spoofLongitude = rp.longitude
+                                                    }
                                                 }
                                                 .testTag("region_preset_${rp.id}")
                                         ) {
@@ -823,21 +664,82 @@ fun ConfigurePrivacyCategorizedScreen(
                                         }
                                     }
                                 }
+
+                                if (spoofLocationEnabled) {
+                                    val driftTxt = if (gpsDriftEnabled) "±${gpsDriftMeters.toInt()}m drift" else "static"
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = String.format(
+                                                Locale.US,
+                                                "GPS: %.4f, %.4f (%s)",
+                                                spoofLatitude,
+                                                spoofLongitude,
+                                                driftTxt
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                            color = scheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Clear GPS",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = scheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { spoofLocationEnabled = false }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                } else if (!hasActiveRegionOrTz && !showRegionTzEditor) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Using real region, timezone & GPS",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "TZ / Locale",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = scheme.primary,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { showRegionTzEditor = true }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                .testTag("btn_expand_tz_locale")
+                                        )
+                                    }
+                                }
                             }
                         }
-                        add {
-                            NativeInputField(
-                                label = "Timezone (IANA)",
-                                value = spoofTimezoneId,
-                                onValueChange = { spoofTimezoneId = it }
-                            )
-                        }
-                        add {
-                            NativeInputField(
-                                label = "Locale (BCP-47)",
-                                value = spoofLocaleTag,
-                                onValueChange = { spoofLocaleTag = it }
-                            )
+                        if (hasActiveRegionOrTz || showRegionTzEditor) {
+                            add {
+                                NativeInputField(
+                                    label = "Timezone (IANA)",
+                                    value = spoofTimezoneId,
+                                    onValueChange = { spoofTimezoneId = it }
+                                )
+                            }
+                            add {
+                                NativeInputField(
+                                    label = "Locale (BCP-47)",
+                                    value = spoofLocaleTag,
+                                    onValueChange = { spoofLocaleTag = it }
+                                )
+                            }
                         }
                     }
                 }
@@ -852,7 +754,19 @@ fun ConfigurePrivacyCategorizedScreen(
                                 title = "Change Phone Model",
                                 subtitle = if (spoofModelEnabled) "Active • Reporting as $brand $model" else "Disabled • Using real ${realHw.model}",
                                 checked = spoofModelEnabled,
-                                onCheckedChange = { spoofModelEnabled = it },
+                                onCheckedChange = { enabled ->
+                                    spoofModelEnabled = enabled
+                                    if (enabled && (brand.isBlank() || model.isBlank())) {
+                                        val p = if (selectedPreset == DeviceProfilePreset.REAL_HARDWARE) DeviceProfilePreset.PIXEL_9_PRO else selectedPreset
+                                        selectedPreset = p
+                                        brand = p.brand
+                                        manufacturer = p.manufacturer
+                                        model = p.model
+                                        device = p.device
+                                        gpuVendor = p.glVendor
+                                        gpuRenderer = p.glRenderer
+                                    }
+                                },
                                 testTag = "switch_spoof_model",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
@@ -966,7 +880,16 @@ fun ConfigurePrivacyCategorizedScreen(
                                 title = "Change Device IDs",
                                 subtitle = if (spoofIdsEnabled) "Active • Custom hardware serials & IDs" else "Disabled • Using real device IDs",
                                 checked = spoofIdsEnabled,
-                                onCheckedChange = { spoofIdsEnabled = it },
+                                onCheckedChange = { enabled ->
+                                    spoofIdsEnabled = enabled
+                                    if (enabled) {
+                                        if (androidId.isBlank()) androidId = IsolationRuleManager.generateAndroidId()
+                                        if (imei.isBlank()) imei = IsolationRuleManager.generateLuhnImei()
+                                        if (macAddress.isBlank()) macAddress = IsolationRuleManager.generateMacAddress()
+                                        if (serial.isBlank()) serial = IsolationRuleManager.generateSerial()
+                                        if (advertisingId.isBlank()) advertisingId = UUID.randomUUID().toString()
+                                    }
+                                },
                                 testTag = "switch_spoof_ids",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )

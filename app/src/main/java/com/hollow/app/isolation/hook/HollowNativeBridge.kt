@@ -106,37 +106,39 @@ object HollowNativeBridge {
         effectiveTimezoneId: String?
     ): Map<String, String> {
         val map = LinkedHashMap<String, String>()
-        if (rule.brand.isNotBlank()) {
-            map["ro.product.brand"] = rule.brand
-            map["ro.product.system.brand"] = rule.brand
-            map["ro.product.vendor.brand"] = rule.brand
-        }
-        if (rule.manufacturer.isNotBlank()) {
-            map["ro.product.manufacturer"] = rule.manufacturer
-            map["ro.product.system.manufacturer"] = rule.manufacturer
-        }
-        if (rule.model.isNotBlank()) {
-            map["ro.product.model"] = rule.model
-            map["ro.product.system.model"] = rule.model
-        }
-        if (rule.device.isNotBlank()) {
-            map["ro.product.device"] = rule.device
-            map["ro.product.system.device"] = rule.device
-        }
-        if (rule.product.isNotBlank()) {
-            map["ro.product.name"] = rule.product
-        }
-        if (rule.board.isNotBlank()) {
-            map["ro.product.board"] = rule.board
-        }
-        if (rule.fingerprint.isNotBlank()) {
-            val alignedFp = DeviceSpoofConsistency.alignFingerprintWithHostRelease(
-                rule.fingerprint,
-                hostAndroidRelease
-            )
-            map["ro.build.fingerprint"] = alignedFp
-            map["ro.system.build.fingerprint"] = alignedFp
-            map["ro.vendor.build.fingerprint"] = alignedFp
+        if (rule.isDeviceModelSpoofActive()) {
+            if (rule.brand.isNotBlank()) {
+                map["ro.product.brand"] = rule.brand
+                map["ro.product.system.brand"] = rule.brand
+                map["ro.product.vendor.brand"] = rule.brand
+            }
+            if (rule.manufacturer.isNotBlank()) {
+                map["ro.product.manufacturer"] = rule.manufacturer
+                map["ro.product.system.manufacturer"] = rule.manufacturer
+            }
+            if (rule.model.isNotBlank()) {
+                map["ro.product.model"] = rule.model
+                map["ro.product.system.model"] = rule.model
+            }
+            if (rule.device.isNotBlank()) {
+                map["ro.product.device"] = rule.device
+                map["ro.product.system.device"] = rule.device
+            }
+            if (rule.product.isNotBlank()) {
+                map["ro.product.name"] = rule.product
+            }
+            if (rule.board.isNotBlank()) {
+                map["ro.product.board"] = rule.board
+            }
+            if (rule.fingerprint.isNotBlank()) {
+                val alignedFp = DeviceSpoofConsistency.alignFingerprintWithHostRelease(
+                    rule.fingerprint,
+                    hostAndroidRelease
+                )
+                map["ro.build.fingerprint"] = alignedFp
+                map["ro.system.build.fingerprint"] = alignedFp
+                map["ro.vendor.build.fingerprint"] = alignedFp
+            }
         }
         if (!effectiveTimezoneId.isNullOrBlank()) {
             map["persist.sys.timezone"] = effectiveTimezoneId.trim()
@@ -234,7 +236,7 @@ object HollowNativeBridge {
             }
         }
 
-        val bootId = if (rule.isIdentitySpoofed || rule.hideCloneEnvironment) {
+        val bootId = if (rule.isDeviceIdsSpoofActive() || rule.hideCloneEnvironment) {
             deriveSyntheticBootId(packageName, rule.androidId.ifBlank { packageName })
         } else {
             ""
@@ -244,7 +246,7 @@ object HollowNativeBridge {
             nativeConfigureNetworkStealth(
                 hideVpnInterfaces = hideVpn,
                 filterProcRoute = hideVpn,
-                spoofMac = rule.macAddress.trim(),
+                spoofMac = if (rule.isDeviceIdsSpoofActive()) rule.macAddress.trim() else "",
                 syntheticBootId = bootId
             )
         }

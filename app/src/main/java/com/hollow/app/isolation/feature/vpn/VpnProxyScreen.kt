@@ -48,6 +48,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
@@ -74,6 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +91,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +111,7 @@ import com.hollow.app.isolation.ui.components.rememberAppIconBitmap
 import com.hollow.app.isolation.ui.components.rememberConnectedPillShape
 import com.hollow.app.isolation.ui.navigation.staggerIn
 import com.hollow.app.isolation.ui.viewmodel.AppViewModelProvider
+import com.hollow.app.isolation.util.EnvironmentAuditEngine
 import com.hollow.app.isolation.v2ray.BinaryDownloadState
 import com.hollow.app.isolation.v2ray.PublicFetchState
 import com.hollow.app.isolation.v2ray.PublicV2RayFetcher
@@ -113,7 +119,9 @@ import com.hollow.app.isolation.v2ray.XrayBinaryDownloader
 import com.hollow.app.ui.theme.JetBrainsMonoFontFamily
 import com.hollow.app.ui.theme.ShapeCardExtraLarge
 import com.hollow.app.ui.theme.ShapeCardStandard
+import com.hollow.app.ui.theme.StatusActiveContainer
 import com.hollow.app.ui.theme.StatusActiveGreen
+import com.hollow.app.ui.theme.StatusWarningContainer
 import com.hollow.app.ui.theme.StatusErrorRed
 import com.hollow.app.ui.theme.StatusInfoBlue
 import com.hollow.app.ui.theme.StatusWarningAmber
@@ -160,6 +168,23 @@ fun VpnProxyScreen(
     var oemFixResultText by remember { mutableStateOf("") }
     var auditRoutingDialogTab by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var exitIpReport by remember { mutableStateOf<EnvironmentAuditEngine.AuditReport?>(null) }
+    var isRefreshingExitIp by remember { mutableStateOf(false) }
+    var maskExitIp by remember { mutableStateOf(true) }
+
+    fun refreshExitIp() {
+        if (isRefreshingExitIp) return
+        isRefreshingExitIp = true
+        scope.launch {
+            exitIpReport = EnvironmentAuditEngine.runLiveAudit(context)
+            isRefreshingExitIp = false
+        }
+    }
+
+    LaunchedEffect(isConnected) {
+        refreshExitIp()
+    }
 
     BackHandler {
         when {
@@ -535,27 +560,190 @@ fun VpnProxyScreen(
                     }
                 }
 
-                // Phase 3: Local IP & Environment Audit + Companion Routing Rules quick bar
+                // Phase 8: Privacy-Masked Live Exit IP Card + IP/DNS Audit & Routing Rules
                 item(key = "audit_routing_bar") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    val report = exitIpReport
+                    val geo = report?.snapshot?.geo
+                    val rawIp = geo?.ip?.ifBlank { report.snapshot.ipv4 }.orEmpty()
+                    val displayIp = when {
+                        isRefreshingExitIp && rawIp.isBlank() -> "Checking exit IP..."
+                        rawIp.isBlank() -> "Offline / Tap refresh"
+                        maskExitIp -> EnvironmentAuditEngine.maskIpAddress(rawIp)
+                        else -> rawIp
+                    }
+                    val geoParts = listOfNotNull(
+                        geo?.countryCode?.takeIf { it.isNotBlank() }?.uppercase(),
+                        geo?.city?.takeIf { it.isNotBlank() },
+                        geo?.isp?.takeIf { it.isNotBlank() },
+                        geo?.asn?.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+
+                    val activeSpoofCountry = remember(allApps) {
+                        allApps.firstOrNull {
+                            (it.isIdentitySpoofed || it.spoofLocationEnabled || it.preLaunchGuardEnabled) &&
+                                it.spoofNetworkCountryIso.isNotBlank()
+                        }?.spoofNetworkCountryIso?.uppercase().orEmpty()
+                    }
+                    val exitCountry = geo?.countryCode?.uppercase().orEmpty()
+                    val hasMismatch = exitCountry.length == 2 &&
+                        activeSpoofCountry.length == 2 &&
+                        exitCountry != activeSpoofCountry
+
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = scheme.surfaceContainerLow,
+                        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vpn_exit_ip_card")
                     ) {
-                        OutlinedButton(
-                            onClick = { auditRoutingDialogTab = 0 },
+                        Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("open_ip_audit_button")
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("IP & DNS Audit", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { auditRoutingDialogTab = 1 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("open_routing_rules_button")
-                        ) {
-                            Text("Routing Rules", maxLines = 1)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "EXIT IP",
+                                        style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = scheme.onSurfaceVariant
+                                    )
+                                    if (geo != null && rawIp.isNotBlank()) {
+                                        val isHosting = geo.isProxyOrHosting
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isHosting) StatusWarningContainer else StatusActiveContainer
+                                        ) {
+                                            Text(
+                                                text = if (isHosting) "VPN / DC" else "Residential",
+                                                style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (isHosting) StatusWarningAmber else StatusActiveGreen,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { refreshExitIp() },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("btn_refresh_exit_ip")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Refresh Exit IP",
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = displayIp,
+                                    style = typography.titleLarge.copy(
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (rawIp.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { maskExitIp = !maskExitIp },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("btn_toggle_mask_exit_ip")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (maskExitIp) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (maskExitIp) "Reveal Exit IP" else "Mask Exit IP",
+                                            tint = scheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (geoParts.isNotBlank()) {
+                                Text(
+                                    text = geoParts,
+                                    style = typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (hasMismatch) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = StatusWarningContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Exit IP is $exitCountry while spoofing $activeSpoofCountry — tap IP & DNS Audit to review or sync.",
+                                        style = typography.bodySmall,
+                                        color = StatusWarningAmber,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { auditRoutingDialogTab = 0 },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("open_ip_audit_button")
+                                ) {
+                                    Text(
+                                        text = "IP & DNS Audit",
+                                        style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { auditRoutingDialogTab = 1 },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("open_routing_rules_button")
+                                ) {
+                                    Text(
+                                        text = "Routing Rules",
+                                        style = typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }

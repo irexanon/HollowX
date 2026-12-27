@@ -48,6 +48,7 @@ class DeviceSpooferViewModel(
     fun saveAppIdentitySpoofConfig(
         appInfo: InstalledAppInfo,
         enabled: Boolean,
+        spoofIdsEnabled: Boolean = true,
         preset: DeviceProfilePreset,
         brand: String,
         model: String,
@@ -133,11 +134,13 @@ class DeviceSpooferViewModel(
                     userId = appInfo.userId,
                     appName = appInfo.appName
                 )
-            val resolvedAndroidId = androidId.trim().ifBlank { IsolationRuleManager.generateAndroidId() }
-            val resolvedImei = imei.trim().ifBlank { IsolationRuleManager.generateLuhnImei() }
-            val resolvedAdId = advertisingId.trim().ifBlank { IsolationRuleManager.generateAdvertisingId() }
-            val resolvedMac = macAddress.trim().ifBlank { IsolationRuleManager.generateMacAddress() }
-            val resolvedSerial = serial.trim().ifBlank { IsolationRuleManager.generateSerial() }
+            // Keep all Device IDs strictly blank when spoofIdsEnabled == false (100% independent of Phone Model)
+            val resolvedAndroidId = if (spoofIdsEnabled) androidId.trim().ifBlank { IsolationRuleManager.generateAndroidId() } else ""
+            val resolvedImei = if (spoofIdsEnabled) imei.trim().ifBlank { IsolationRuleManager.generateLuhnImei() } else ""
+            val resolvedAdId = if (spoofIdsEnabled) advertisingId.trim().ifBlank { IsolationRuleManager.generateAdvertisingId() } else ""
+            val resolvedMac = if (spoofIdsEnabled) macAddress.trim().ifBlank { IsolationRuleManager.generateMacAddress() } else ""
+            val resolvedSerial = if (spoofIdsEnabled) serial.trim().ifBlank { IsolationRuleManager.generateSerial() } else ""
+            val resolvedWidevine = spoofIdsEnabled && spoofDrmWidevine
 
             val updated = existing.copy(
                 isIdentitySpoofed = enabled,
@@ -195,7 +198,7 @@ class DeviceSpooferViewModel(
                 spoofFontEnumeration = spoofFontEnumeration,
                 privacyProfileId = privacyProfileId,
                 deadmanSwitchEnabled = deadmanSwitchEnabled,
-                spoofDrmWidevine = spoofDrmWidevine,
+                spoofDrmWidevine = resolvedWidevine,
                 sensorBiasNeutralizer = sensorBiasNeutralizer,
                 spoofWifiBssid = spoofWifiBssid,
                 spoofNetworkType = spoofNetworkType,
@@ -223,17 +226,22 @@ class DeviceSpooferViewModel(
             configRepository.syncStealthRulesToHooksNow()
 
             if (enabled) {
-                val targetBrand = brand.trim().ifBlank { preset.brand }
-                val targetModel = model.trim().ifBlank { preset.model }
+                val isModelSpoofed = preset != DeviceProfilePreset.REAL_HARDWARE || brand.isNotBlank() || model.isNotBlank()
+                val summaryLabel = when {
+                    isModelSpoofed && spoofIdsEnabled -> "${brand.trim().ifBlank { preset.brand }} ${model.trim().ifBlank { preset.model }} + Device IDs"
+                    isModelSpoofed -> "${brand.trim().ifBlank { preset.brand }} ${model.trim().ifBlank { preset.model }} (Real IDs)"
+                    spoofIdsEnabled -> "Device IDs Only (Real Phone Model)"
+                    else -> "Privacy Shield Active"
+                }
                 auditRepository.recordEvent(
                     scope = viewModelScope,
                     packageName = appInfo.packageName,
                     appName = appInfo.appName,
-                    requestedPath = "Build.$targetBrand $targetModel • Identity Shield Enabled",
+                    requestedPath = "$summaryLabel • Identity Shield Enabled",
                     action = AuditAction.IDENTITY_SPOOFED,
                     operation = "SPOOF_CONFIG"
                 )
-                settingsRepository.postStatusMessage("${appInfo.appName}: Privacy & identity shield active (${preset.label})")
+                settingsRepository.postStatusMessage("${appInfo.appName}: $summaryLabel")
             } else {
                 auditRepository.recordEvent(
                     scope = viewModelScope,

@@ -408,28 +408,31 @@ object DeviceIdentitySpoofHook {
     private fun applyBuildStaticFieldsOnce(rule: IsolationRuleManager.IdentitySpoofRule) {
         if (!buildFieldsApplied.compareAndSet(false, true)) return
         try {
-            if (rule.isIdentitySpoofed) {
-                XposedHelpers.setStaticObjectField(Build::class.java, "BRAND", rule.brand)
-                XposedHelpers.setStaticObjectField(Build::class.java, "MANUFACTURER", rule.manufacturer)
-                XposedHelpers.setStaticObjectField(Build::class.java, "MODEL", rule.model)
-                XposedHelpers.setStaticObjectField(Build::class.java, "DEVICE", rule.device)
-                XposedHelpers.setStaticObjectField(Build::class.java, "PRODUCT", rule.product)
-                XposedHelpers.setStaticObjectField(Build::class.java, "BOARD", rule.board)
-                XposedHelpers.setStaticObjectField(Build::class.java, "HARDWARE", rule.hardware.ifBlank { rule.board })
+            if (rule.isDeviceModelSpoofActive()) {
+                if (rule.brand.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "BRAND", rule.brand)
+                if (rule.manufacturer.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "MANUFACTURER", rule.manufacturer)
+                if (rule.model.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "MODEL", rule.model)
+                if (rule.device.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "DEVICE", rule.device)
+                if (rule.product.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "PRODUCT", rule.product)
+                if (rule.board.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "BOARD", rule.board)
+                val hwVal = rule.hardware.ifBlank { rule.board }
+                if (hwVal.isNotBlank()) XposedHelpers.setStaticObjectField(Build::class.java, "HARDWARE", hwVal)
                 if (rule.bootloader.isNotBlank()) {
                     XposedHelpers.setStaticObjectField(Build::class.java, "BOOTLOADER", rule.bootloader)
                 }
-                val alignedFp = DeviceSpoofConsistency.alignFingerprintWithHostRelease(
-                    rule.fingerprint,
-                    realHostAndroidRelease
-                )
-                XposedHelpers.setStaticObjectField(Build::class.java, "FINGERPRINT", alignedFp)
-                if (DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) {
-                    XposedHelpers.setStaticObjectField(Build::class.java, "SERIAL", rule.serial)
+                if (rule.fingerprint.isNotBlank()) {
+                    val alignedFp = DeviceSpoofConsistency.alignFingerprintWithHostRelease(
+                        rule.fingerprint,
+                        realHostAndroidRelease
+                    )
+                    XposedHelpers.setStaticObjectField(Build::class.java, "FINGERPRINT", alignedFp)
+                    val fpMeta = DeviceSpoofConsistency.parseFingerprintMeta(alignedFp)
+                    fpMeta.buildId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "ID", it) }
+                    fpMeta.displayId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "DISPLAY", it) }
                 }
-                val fpMeta = DeviceSpoofConsistency.parseFingerprintMeta(alignedFp)
-                fpMeta.buildId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "ID", it) }
-                fpMeta.displayId?.let { XposedHelpers.setStaticObjectField(Build::class.java, "DISPLAY", it) }
+            }
+            if (rule.isDeviceIdsSpoofActive() && DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) {
+                XposedHelpers.setStaticObjectField(Build::class.java, "SERIAL", rule.serial)
             }
             if (rule.hideRootAndXposed) {
                 XposedHelpers.setStaticObjectField(Build::class.java, "TAGS", "release-keys")
@@ -443,29 +446,31 @@ object DeviceIdentitySpoofHook {
         rule: IsolationRuleManager.IdentitySpoofRule
     ): String? {
         val isIdentityOn = rule.isIdentitySpoofed
-        val alignedFp = if (isIdentityOn) {
+        val isModelOn = rule.isDeviceModelSpoofActive()
+        val isIdsOn = rule.isDeviceIdsSpoofActive()
+        val alignedFp = if (isModelOn && rule.fingerprint.isNotBlank()) {
             DeviceSpoofConsistency.alignFingerprintWithHostRelease(rule.fingerprint, realHostAndroidRelease)
         } else {
             ""
         }
-        val fpMeta = if (isIdentityOn) DeviceSpoofConsistency.parseFingerprintMeta(alignedFp) else null
+        val fpMeta = if (isModelOn && alignedFp.isNotBlank()) DeviceSpoofConsistency.parseFingerprintMeta(alignedFp) else null
         return when (key) {
-            "ro.product.brand", "ro.product.system.brand", "ro.product.vendor.brand" -> if (isIdentityOn) rule.brand else null
-            "ro.product.manufacturer", "ro.product.system.manufacturer", "ro.product.vendor.manufacturer" -> if (isIdentityOn) rule.manufacturer else null
-            "ro.product.model", "ro.product.system.model", "ro.product.vendor.model" -> if (isIdentityOn) rule.model else null
-            "ro.product.device", "ro.product.system.device", "ro.product.vendor.device", "ro.build.product" -> if (isIdentityOn) rule.device else null
-            "ro.product.name", "ro.product.system.name", "ro.product.vendor.name" -> if (isIdentityOn) rule.product else null
-            "ro.product.board" -> if (isIdentityOn) rule.board else null
-            "ro.hardware", "ro.boot.hardware" -> if (isIdentityOn) rule.hardware.ifBlank { rule.board } else null
-            "ro.bootloader", "ro.boot.bootloader" -> if (isIdentityOn && rule.bootloader.isNotBlank()) rule.bootloader else null
-            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isIdentityOn) alignedFp else null
+            "ro.product.brand", "ro.product.system.brand", "ro.product.vendor.brand" -> if (isModelOn && rule.brand.isNotBlank()) rule.brand else null
+            "ro.product.manufacturer", "ro.product.system.manufacturer", "ro.product.vendor.manufacturer" -> if (isModelOn && rule.manufacturer.isNotBlank()) rule.manufacturer else null
+            "ro.product.model", "ro.product.system.model", "ro.product.vendor.model" -> if (isModelOn && rule.model.isNotBlank()) rule.model else null
+            "ro.product.device", "ro.product.system.device", "ro.product.vendor.device", "ro.build.product" -> if (isModelOn && rule.device.isNotBlank()) rule.device else null
+            "ro.product.name", "ro.product.system.name", "ro.product.vendor.name" -> if (isModelOn && rule.product.isNotBlank()) rule.product else null
+            "ro.product.board" -> if (isModelOn && rule.board.isNotBlank()) rule.board else null
+            "ro.hardware", "ro.boot.hardware" -> if (isModelOn) rule.hardware.ifBlank { rule.board }.takeIf { it.isNotBlank() } else null
+            "ro.bootloader", "ro.boot.bootloader" -> if (isModelOn && rule.bootloader.isNotBlank()) rule.bootloader else null
+            "ro.build.fingerprint", "ro.system.build.fingerprint", "ro.vendor.build.fingerprint", "ro.bootimage.build.fingerprint" -> if (isModelOn && alignedFp.isNotBlank()) alignedFp else null
             "ro.build.id", "ro.system.build.id", "ro.vendor.build.id" -> fpMeta?.buildId
             "ro.build.display.id" -> fpMeta?.displayId
             "ro.build.version.release", "ro.system.build.version.release", "ro.vendor.build.version.release" -> fpMeta?.release
-            "ro.build.characteristics" -> if (isIdentityOn) "nosdcard" else null
-            "ro.serialno", "ro.boot.serialno" -> if (isIdentityOn && DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) rule.serial else null
-            "gsm.sim.operator.alpha", "gsm.operator.alpha" -> if (isIdentityOn) rule.carrierName else null
-            "gsm.sim.operator.numeric", "gsm.operator.numeric" -> if (isIdentityOn) rule.simOperator else null
+            "ro.build.characteristics" -> if (isModelOn) "nosdcard" else null
+            "ro.serialno", "ro.boot.serialno" -> if (isIdsOn && DeviceSpoofConsistency.isValidPrintableIdentifier(rule.serial)) rule.serial else null
+            "gsm.sim.operator.alpha", "gsm.operator.alpha" -> if (isIdentityOn && rule.carrierName.isNotBlank()) rule.carrierName else null
+            "gsm.sim.operator.numeric", "gsm.operator.numeric" -> if (isIdentityOn && rule.simOperator.isNotBlank()) rule.simOperator else null
             "gsm.sim.operator.iso-country", "gsm.operator.iso-country" -> if (isIdentityOn && rule.spoofNetworkCountryIso.isNotBlank()) rule.spoofNetworkCountryIso.lowercase() else null
             "ro.boot.warranty_bit", "ro.warranty_bit" -> if (rule.knoxWarrantyBitSpoof) "0" else null
             "ro.build.tags" -> if (rule.hideRootAndXposed) "release-keys" else null
@@ -482,7 +487,7 @@ object DeviceIdentitySpoofHook {
                 else -> null
             }
             "persist.sys.locale", "ro.product.locale" -> if (isIdentityOn && rule.localeTag.isNotBlank()) rule.localeTag else null
-            "net.hostname", "dhcp.wlan0.hostname", "dhcp.eth0.hostname" -> if (isIdentityOn && rule.model.isNotBlank()) rule.model.replace(" ", "-") else null
+            "net.hostname", "dhcp.wlan0.hostname", "dhcp.eth0.hostname" -> if (isModelOn && rule.model.isNotBlank()) rule.model.replace(" ", "-") else null
             else -> null
         }
     }
@@ -578,9 +583,9 @@ object DeviceIdentitySpoofHook {
                             )
                         }
                     }
-                    "limit_ad_tracking" -> if (rule.isIdentitySpoofed) param.result = "1"
+                    "limit_ad_tracking" -> if (rule.isDeviceIdsSpoofActive()) param.result = "1"
                     "bluetooth_name", "device_name" -> {
-                        if (rule.isIdentitySpoofed && rule.model.isNotBlank()) param.result = rule.model
+                        if (rule.isDeviceModelSpoofActive() && rule.model.isNotBlank()) param.result = rule.model
                     }
                     Settings.Global.ADB_ENABLED,
                     Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
@@ -752,7 +757,7 @@ object DeviceIdentitySpoofHook {
         val imsiHook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                if (!rule.isIdentitySpoofed) return
+                if (!rule.isDeviceIdsSpoofActive()) return
                 val op = rule.spoofNetworkOperatorNumeric.ifBlank { rule.simOperator }
                 param.result = DeviceSpoofConsistency.buildConsistentImsi(op, rule.imei)
                 reportAuditEvent(
@@ -777,7 +782,7 @@ object DeviceIdentitySpoofHook {
         val iccidHook = object : XC_MethodHook() {
             override fun beforeHookedMethod(param: MethodHookParam) {
                 val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                if (!rule.isIdentitySpoofed) return
+                if (!rule.isDeviceIdsSpoofActive()) return
                 val op = rule.spoofNetworkOperatorNumeric.ifBlank { rule.simOperator }
                 param.result = DeviceSpoofConsistency.buildConsistentIccid(op, rule.imei)
                 reportAuditEvent(
@@ -808,7 +813,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isDeviceIdsSpoofActive()) {
                             param.result = ""
                         }
                     }
@@ -827,7 +832,7 @@ object DeviceIdentitySpoofHook {
                         object : XC_MethodHook() {
                             override fun beforeHookedMethod(param: MethodHookParam) {
                                 val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                                if (rule.isIdentitySpoofed) {
+                                if (rule.isDeviceIdsSpoofActive()) {
                                     param.result = ""
                                     reportAuditEvent(
                                         pkg = currentPkg,
@@ -1105,7 +1110,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             val ssid = rule.spoofWifiSsid.ifBlank { "${rule.brand.replaceFirstChar { it.uppercase() }}-5G" }
                             param.result = "\"$ssid\""
                         }
@@ -1118,7 +1123,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             val bssid = rule.spoofWifiBssidValue.ifBlank {
                                 if (rule.macAddress.isNotBlank()) rule.macAddress.dropLast(2) + "01" else "02:00:00:00:00:00"
                             }
@@ -1133,7 +1138,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             param.result = rule.spoofWifiRssi
                         }
                     }
@@ -1145,7 +1150,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             param.result = rule.spoofWifiLinkSpeed
                         }
                     }
@@ -1157,7 +1162,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             param.result = 5180 // 5.0 GHz
                         }
                     }
@@ -1169,7 +1174,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed) {
+                        if (rule.isIdentitySpoofed && rule.spoofWifiBssid) {
                             param.result = 0x6401A8C0 // 192.168.1.100 in integer
                         }
                     }
@@ -1317,7 +1322,7 @@ object DeviceIdentitySpoofHook {
                         val prop = param.args.firstOrNull() as? String ?: return
                         if (prop == MediaDrm.PROPERTY_DEVICE_UNIQUE_ID || prop == "deviceUniqueId") {
                             val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (!rule.isIdentitySpoofed && !rule.spoofDrmWidevine) return
+                            if (!rule.isDeviceIdsSpoofActive() || !rule.spoofDrmWidevine) return
                             val seed = "${rule.androidId}:${rule.imei}:${rule.serial}"
                             val digest = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray())
                             param.result = digest
@@ -1344,7 +1349,7 @@ object DeviceIdentitySpoofHook {
                         val uri = param.args.firstOrNull() as? Uri ?: return
                         if (uri.authority == "com.google.android.gsf.gservices") {
                             val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (!rule.isIdentitySpoofed) return
+                            if (!rule.isDeviceIdsSpoofActive() || rule.androidId.isBlank()) return
                             val fakeDecId = (rule.androidId.take(15).toLongOrNull(16) ?: 3891204918204192L).toString()
                             val cursor = MatrixCursor(arrayOf("key", "value"), 1)
                             cursor.addRow(arrayOf<Any>("android_id", fakeDecId))
@@ -1394,7 +1399,7 @@ object DeviceIdentitySpoofHook {
                     object : XC_MethodHook() {
                         override fun beforeHookedMethod(param: MethodHookParam) {
                             val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                            if (rule.isIdentitySpoofed) {
+                            if (rule.isDeviceIdsSpoofActive()) {
                                 param.result = true
                             }
                         }
@@ -2027,7 +2032,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (rule.isIdentitySpoofed && rule.cpuCores > 0) {
+                        if (rule.isDeviceModelSpoofActive() && rule.cpuCores > 0) {
                             param.result = rule.cpuCores
                         }
                     }
@@ -2039,7 +2044,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (!rule.isIdentitySpoofed || rule.ramGb <= 0) return
+                        if (!rule.isDeviceModelSpoofActive() || rule.ramGb <= 0) return
                         val memInfo = param.args.firstOrNull() as? android.app.ActivityManager.MemoryInfo ?: return
                         val totalBytes = rule.ramGb.toLong() * 1024L * 1024L * 1024L
                         memInfo.totalMem = totalBytes
@@ -2053,7 +2058,7 @@ object DeviceIdentitySpoofHook {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val rule = getRuleForPackage(currentPkg, xSharedPrefs) ?: return
-                        if (!rule.isIdentitySpoofed) return
+                        if (!rule.isDeviceModelSpoofActive()) return
                         val dm = param.result as? android.util.DisplayMetrics ?: return
                         if (rule.screenResolution.contains("x")) {
                             val w = rule.screenResolution.substringBefore("x").toIntOrNull()
