@@ -51,9 +51,9 @@ class Phase5NativeAndWebViewUnitTest {
             apkPath = "/data/app/~~abc==/com.hollow.app-xyz==/base.apk",
             supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
         )
-        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/lib/arm64/libhollow_native.so"))
-        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/base.apk!/lib/arm64-v8a/libhollow_native.so"))
-        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/lib/arm/libhollow_native.so"))
+        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/lib/arm64/libhollow_core.so"))
+        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/base.apk!/lib/arm64-v8a/libhollow_core.so"))
+        assertTrue(candidates.contains("/data/app/~~abc==/com.hollow.app-xyz==/lib/arm/libhollow_core.so"))
         assertTrue(HollowNativeBridge.resolveNativeLibraryCandidates("", listOf("arm64-v8a")).isEmpty())
     }
 

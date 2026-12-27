@@ -7,6 +7,7 @@ import com.hollow.app.isolation.data.repository.AuditRepository
 import com.hollow.app.isolation.data.repository.IsolationConfigRepository
 import com.hollow.app.isolation.data.repository.SettingsRepository
 import com.hollow.app.isolation.model.AppSettings
+import com.hollow.app.isolation.model.RegionPreset
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +71,20 @@ class DashboardViewModel(
         viewModelScope.launch {
             auditRepository.clearAuditLogs()
             settingsRepository.postStatusMessage("Cleared all audit logs")
+        }
+    }
+
+    fun applyMatchedRegionPreset(preset: RegionPreset, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val count = configRepository.applyRegionPresetToProtectedApps(preset)
+            if (count > 0) {
+                settingsRepository.postStatusMessage(
+                    "Synced ${preset.countryIso.uppercase()} (${preset.city}) to $count protected app(s)"
+                )
+            } else {
+                settingsRepository.postStatusMessage("No protected apps configured yet — enable an app first")
+            }
+            onDone(count)
         }
     }
 

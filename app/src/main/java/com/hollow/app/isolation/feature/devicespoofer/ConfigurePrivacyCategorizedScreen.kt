@@ -2,6 +2,7 @@ package com.hollow.app.isolation.feature.devicespoofer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Button
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +84,7 @@ fun ConfigurePrivacyCategorizedScreen(
     onBack: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val realHw = viewModel.realHardware
 
     BackHandler { onBack() }
@@ -356,6 +360,16 @@ fun ConfigurePrivacyCategorizedScreen(
         onBack()
     }
 
+    val saveAndRelaunch = {
+        saveConfiguration()
+        viewModel.forceStopAndRelaunchApp(
+            context = context,
+            packageName = appInfo.packageName,
+            appName = appInfo.appName,
+            userId = appInfo.userId
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -485,6 +499,99 @@ fun ConfigurePrivacyCategorizedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
+            // LIVE ACTIVE PROFILE SUMMARY CARD + 1-TAP SAVE & RELAUNCH
+            item(key = "active_profile_summary_card") {
+                val matchedRegion = RegionPresetCatalog.findById(selectedRegionPresetId)
+                val regionLabel = matchedRegion?.let { "${it.countryIso.uppercase()} • ${it.city}" }
+                    ?: countryIso.trim().uppercase().ifBlank { "HOST REGION" }
+                val tzShort = spoofTimezoneId.trim().substringAfterLast('/').replace('_', ' ').ifBlank { "Auto TZ" }
+                val locLabel = spoofLocaleTag.trim().ifBlank { "Auto" }
+                val guardLabel = if (preLaunchGuardEnabled) "Guard ON" else "Guard OFF"
+                val driftLabel = if (spoofLocationEnabled && gpsDriftEnabled) "Drift ±${gpsDriftMeters.toInt()}m" else if (spoofLocationEnabled) "GPS Static" else "GPS Real"
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("active_profile_summary_card")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "LIVE ENVIRONMENT PREVIEW",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.primary
+                                )
+                                Text(
+                                    text = "$regionLabel  •  ${carrierName.ifBlank { "Host Carrier" }}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = saveAndRelaunch,
+                                shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("btn_save_and_relaunch_app")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Save and Relaunch",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Save & Launch",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                tzShort,
+                                locLabel,
+                                guardLabel,
+                                driftLabel,
+                                if (hideVpnAndProxy) "VPN Masked" else "VPN Visible"
+                            ).forEach { chipText ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = scheme.surfaceContainerHigh
+                                ) {
+                                    Text(
+                                        text = chipText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                        color = scheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // SECTION 1: IDENTITY & HARDWARE
             // SECTION 0: 1-TAP REGION & ENVIRONMENT PRESET
             item {

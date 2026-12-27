@@ -1931,6 +1931,9 @@ fun VpnProxyScreen(
     auditRoutingDialogTab?.let { initialTab ->
         IpAuditAndRoutingDialog(
             initialTab = initialTab,
+            onApplyMatchedRegion = { preset ->
+                viewModel.applyMatchedRegionPreset(preset)
+            },
             onDismiss = { auditRoutingDialogTab = null }
         )
     }

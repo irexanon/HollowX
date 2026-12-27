@@ -22,7 +22,7 @@
 #define MFD_CLOEXEC 0x0001U
 #endif
 
-#define LOG_TAG "HollowNative"
+#define LOG_TAG "HollowCore"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
 namespace {
@@ -413,7 +413,7 @@ Java_com_hollow_app_isolation_hook_HollowNativeBridge_nativeInstallPltHooks(
         reinterpret_cast<void**>(&g_orig_openat));
 
     g_total_patched_slots.fetch_add(total, std::memory_order_relaxed);
-    LOGI("HollowNative PLT hooks installed (%d new slots, %d total)", total, g_total_patched_slots.load());
+    LOGI("HollowCore PLT hooks installed (%d new slots, %d total)", total, g_total_patched_slots.load());
     return total;
 }
 

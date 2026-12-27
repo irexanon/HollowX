@@ -10,7 +10,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Clean-room Kotlin JNI bridge for `libhollow_native.so`.
+ * Clean-room Kotlin JNI bridge for `libhollow_core.so`.
  *
  * Loads cleanly inside both HollowX's own process (`System.loadLibrary`) and hooked
  * target app processes (via the LSPosed module APK path captured in `initZygote`),
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object HollowNativeBridge {
 
-    private const val LIB_NAME = "hollow_native"
+    private const val LIB_NAME = "hollow_core"
 
     @Volatile
     private var moduleApkPath: String? = null

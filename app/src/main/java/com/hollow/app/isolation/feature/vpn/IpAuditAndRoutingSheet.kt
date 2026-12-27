@@ -22,10 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.hollow.app.isolation.model.RegionPreset
 import com.hollow.app.isolation.util.CompanionRoutingExporter
 import com.hollow.app.isolation.util.CompanionRoutingExporter.RoutingFormat
 import com.hollow.app.isolation.util.EnvironmentAuditEngine
@@ -69,6 +73,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun IpAuditAndRoutingDialog(
     initialTab: Int = 0,
+    onApplyMatchedRegion: ((RegionPreset) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -78,6 +83,7 @@ fun IpAuditAndRoutingDialog(
     var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     var isAuditing by remember { mutableStateOf(false) }
     var auditReport by remember { mutableStateOf<EnvironmentAuditEngine.AuditReport?>(null) }
+    var syncedRegionId by remember { mutableStateOf<String?>(null) }
 
     var selectedFormat by remember { mutableStateOf(RoutingFormat.CLASH_MIHOMO) }
     val generatedRules = remember(selectedFormat) {
@@ -217,6 +223,73 @@ fun IpAuditAndRoutingDialog(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = scheme.onSurface
                                             )
+                                        }
+                                    }
+                                }
+
+                                rep.matchedPreset?.let { preset ->
+                                    if (onApplyMatchedRegion != null) {
+                                        val isSynced = syncedRegionId == preset.id
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = scheme.primaryContainer.copy(alpha = 0.55f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Public,
+                                                        contentDescription = null,
+                                                        tint = scheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Column {
+                                                        Text(
+                                                            text = "Auto-Match: ${preset.countryIso.uppercase()} • ${preset.city}",
+                                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = scheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = "${preset.timezoneId} • ${preset.localeTag} • ${preset.carrierName}",
+                                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                            color = scheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.width(8.dp))
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        onApplyMatchedRegion(preset)
+                                                        syncedRegionId = preset.id
+                                                    },
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .testTag("btn_sync_matched_region")
+                                                ) {
+                                                    if (isSynced) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Synced")
+                                                    } else {
+                                                        Text("Sync Apps")
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include <unordered_set>
 
-#define LOG_TAG "HollowNativePlt"
+#define LOG_TAG "HollowCorePlt"
 #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 
 namespace hollow::plt {
@@ -60,7 +60,7 @@ static bool is_jump_slot_reloc(uintptr_t type) {
 static bool should_skip_dso(const char* name) {
     if (name == nullptr || name[0] == '\0') return true;
     // Never hook our own runtime, linker, vDSO, bionic core, or ART VM
-    if (std::strstr(name, "libhollow_native.so") != nullptr) return true;
+    if (std::strstr(name, "libhollow_core.so") != nullptr) return true;
     if (std::strstr(name, "linux-vdso") != nullptr) return true;
     if (std::strstr(name, "/linker") != nullptr) return true;
     if (std::strstr(name, "/libc.so") != nullptr) return true;

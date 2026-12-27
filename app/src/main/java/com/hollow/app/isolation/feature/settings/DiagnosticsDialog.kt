@@ -203,7 +203,7 @@ fun HookDiagnosticsDialog(
                                 )
                                 DiagnosticKeyValueRow(
                                     "Native C++ Engine",
-                                    if (info.nativeEngineLoaded) "libhollow_native.so loaded (ABI v${info.nativeEngineAbiVersion})" else "Standby (Java/Kotlin hooks active)"
+                                    if (info.nativeEngineLoaded) "libhollow_core.so loaded (ABI v${info.nativeEngineAbiVersion})" else "Standby (Java/Kotlin hooks active)"
                                 )
                                 DiagnosticKeyValueRow(
                                     "Root & Provider IPC",

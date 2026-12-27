@@ -7,6 +7,7 @@ import com.hollow.app.isolation.model.DeviceProfilePreset
 import com.hollow.app.isolation.model.DisguiseIconPreset
 import com.hollow.app.isolation.model.HideScope
 import com.hollow.app.isolation.model.IsolationRuleManager
+import com.hollow.app.isolation.model.RegionPreset
 import com.hollow.app.isolation.model.LauncherVisibilityMode
 import com.hollow.app.isolation.pkg.AppPackageRepository
 import com.hollow.app.isolation.pkg.InstalledAppInfo
@@ -268,5 +269,42 @@ class IsolationConfigRepository(
             IsolationRuleManager.publishStealthTable(allConfigs, settingsRepository.settings.value)
             notifyConfigChanged()
         }
+    }
+
+    /**
+     * 1-tap sync: aligns every currently protected app's region, carrier, SIM MCC/MNC,
+     * timezone, locale, GPS coordinates, and verified exit country to [preset].
+     */
+    suspend fun applyRegionPresetToProtectedApps(preset: RegionPreset): Int = withContext(Dispatchers.IO) {
+        var updatedCount = 0
+        runHollowCatching("IsolationConfigRepository") {
+            val allConfigs = dao.getAllConfigsSync()
+            val protectedConfigs = allConfigs.filter { cfg ->
+                cfg.isIdentitySpoofed || cfg.spoofLocationEnabled || cfg.vpnProxyEnabled || cfg.preLaunchGuardEnabled
+            }
+            for (cfg in protectedConfigs) {
+                val synced = cfg.copy(
+                    regionPresetId = preset.id,
+                    spoofCarrierName = preset.carrierName,
+                    spoofSimOperator = preset.simOperatorNumeric,
+                    spoofNetworkCountryIso = preset.countryIso.lowercase(),
+                    spoofNetworkOperatorNumeric = preset.simOperatorNumeric,
+                    spoofTimezoneId = preset.timezoneId,
+                    spoofLocaleTag = preset.localeTag,
+                    spoofLatitude = preset.latitude,
+                    spoofLongitude = preset.longitude,
+                    lastVerifiedExitCountry = preset.countryIso.uppercase()
+                )
+                dao.insertOrUpdateConfig(synced)
+                updatedCount++
+            }
+            if (updatedCount > 0) {
+                val fresh = dao.getAllConfigsSync()
+                IsolationRuleManager.publishStealthTable(fresh, settingsRepository.settings.value)
+                notifyConfigChanged()
+                loadInstalledApps()
+            }
+        }
+        updatedCount
     }
 }

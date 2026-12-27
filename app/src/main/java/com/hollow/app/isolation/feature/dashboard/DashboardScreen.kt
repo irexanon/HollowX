@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
@@ -75,6 +76,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.hollow.app.isolation.feature.settings.HookDiagnosticsDialog
+import com.hollow.app.isolation.feature.vpn.IpAuditAndRoutingDialog
+import com.hollow.app.isolation.hook.HollowNativeBridge
 import com.hollow.app.isolation.ui.components.HollowSectionLabel
 import com.hollow.app.isolation.ui.components.LsposedStatusBanner
 import com.hollow.app.isolation.ui.navigation.pressScale
@@ -120,6 +124,8 @@ fun DashboardScreen(
     val routedAppsCount = remember(allApps) { allApps.count { it.vpnProxyEnabled } }
 
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showQuickAuditDialog by remember { mutableStateOf(false) }
+    var showCoreDiagnosticsDialog by remember { mutableStateOf(false) }
 
     // Immediately re-check Root & LSPosed whenever returning to foreground
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,6 +168,117 @@ fun DashboardScreen(
                 onRefresh = { viewModel.refreshDiagnostics() },
                 modifier = Modifier.staggerIn(0, listState)
             )
+        }
+
+        // Premium Bento Quick Readiness Strip: 1-Tap IP/DNS Audit & Core Hook Health
+        item(key = "quick_readiness_strip") {
+            val coreReady = remember { HollowNativeBridge.ensureLoaded() }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggerIn(1, listState)
+            ) {
+                Surface(
+                    onClick = { showQuickAuditDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("dashboard_quick_ip_audit")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(scheme.primary.copy(alpha = 0.14f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = "IP and DNS Audit",
+                                tint = scheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "IP & DNS Audit",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Verify exit & sync",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = { showCoreDiagnosticsDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("dashboard_quick_hook_health")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(scheme.tertiary.copy(alpha = 0.14f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = "Hook and Core Health",
+                                tint = scheme.tertiary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Core Health",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (coreReady) "hollow_core • live" else "Hooks & export",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Section Label: Modules
@@ -351,6 +468,28 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+
+    if (showQuickAuditDialog) {
+        IpAuditAndRoutingDialog(
+            initialTab = 0,
+            onApplyMatchedRegion = { preset ->
+                viewModel.applyMatchedRegionPreset(preset)
+            },
+            onDismiss = { showQuickAuditDialog = false }
+        )
+    }
+
+    if (showCoreDiagnosticsDialog) {
+        val protectedCount = remember(allApps) {
+            allApps.count {
+                it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled || it.preLaunchGuardEnabled || it.isHiddenOrDisguised
+            }
+        }
+        HookDiagnosticsDialog(
+            configuredAppCount = protectedCount,
+            onDismiss = { showCoreDiagnosticsDialog = false }
+        )
     }
 
     if (showDiagnosticsSheet) {

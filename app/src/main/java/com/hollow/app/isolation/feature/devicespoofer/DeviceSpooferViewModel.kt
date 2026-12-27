@@ -1,6 +1,12 @@
 package com.hollow.app.isolation.feature.devicespoofer
 
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import com.hollow.app.isolation.mount.MountManager
+import com.hollow.app.isolation.util.ShellUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.hollow.app.isolation.data.entity.AppIsolationConfig
@@ -342,5 +348,41 @@ class DeviceSpooferViewModel(
             uid = uid
         )
         settingsRepository.postStatusMessage("Deadman Switch triggered for $appName")
+    }
+
+    /**
+     * Forces the target app to stop (via Root when available) and immediately relaunches it
+     * so LSPosed + libhollow_core.so attach with the newly saved spoof profile.
+     */
+    fun forceStopAndRelaunchApp(
+        context: Context,
+        packageName: String,
+        appName: String,
+        userId: Int = 0
+    ) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (MountManager.isRootAvailable()) {
+                    val qPkg = ShellUtils.quoteSingle(packageName)
+                    val userFlag = if (userId > 0) "--user $userId " else ""
+                    MountManager.runAsRoot("am force-stop $userFlag$qPkg")
+                    delay(180L)
+                    if (userId > 0) {
+                        MountManager.runAsRoot("monkey --user $userId -p $qPkg -c android.intent.category.LAUNCHER 1")
+                        return@withContext
+                    }
+                }
+            }
+            if (userId == 0) {
+                runCatching {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        context.startActivity(launchIntent)
+                    }
+                }
+            }
+            settingsRepository.postStatusMessage("Restarted $appName with updated HollowX profile")
+        }
     }
 }
