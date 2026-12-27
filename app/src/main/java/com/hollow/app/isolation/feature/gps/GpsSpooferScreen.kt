@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import java.util.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -599,6 +600,7 @@ private fun EditAppGpsBottomSheet(
     var timezoneId by rememberSaveable(appInfo.instanceKey) { mutableStateOf(appInfo.spoofTimezoneId.ifBlank { "America/New_York" }) }
     var localeTag by rememberSaveable(appInfo.instanceKey) { mutableStateOf(appInfo.spoofLocaleTag.ifBlank { "en-US" }) }
     var coordError by rememberSaveable(appInfo.instanceKey) { mutableStateOf<String?>(null) }
+    var showLiveMapPicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -783,6 +785,23 @@ private fun EditAppGpsBottomSheet(
                         )
                     }
 
+                    FilledTonalButton(
+                        onClick = { showLiveMapPicker = true },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("btn_open_live_map_picker")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Pick on Live Map (OSM / Carto / AMap)")
+                    }
+
                     SolidGpsInput(
                         label = "IANA Timezone",
                         value = timezoneId,
@@ -893,6 +912,22 @@ private fun EditAppGpsBottomSheet(
                 }
             }
         }
+    }
+
+    if (showLiveMapPicker) {
+        val initLat = latitudeText.trim().toDoubleOrNull()?.coerceIn(-85.0, 85.0) ?: appInfo.spoofLatitude
+        val initLon = longitudeText.trim().toDoubleOrNull()?.coerceIn(-180.0, 180.0) ?: appInfo.spoofLongitude
+        InteractiveMapPickerDialog(
+            initialLat = initLat,
+            initialLon = initLon,
+            onDismiss = { showLiveMapPicker = false },
+            onConfirm = { pickedLat, pickedLon ->
+                latitudeText = String.format(Locale.US, "%.6f", pickedLat)
+                longitudeText = String.format(Locale.US, "%.6f", pickedLon)
+                coordError = null
+                showLiveMapPicker = false
+            }
+        )
     }
 }
 

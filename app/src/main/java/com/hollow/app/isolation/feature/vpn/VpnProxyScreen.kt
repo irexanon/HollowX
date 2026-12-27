@@ -59,6 +59,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -157,6 +158,7 @@ fun VpnProxyScreen(
     var iptablesRulesText by remember { mutableStateOf("") }
     var showOemFixDialog by remember { mutableStateOf(false) }
     var oemFixResultText by remember { mutableStateOf("") }
+    var auditRoutingDialogTab by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
 
     BackHandler {
@@ -529,6 +531,31 @@ fun VpnProxyScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Phase 3: Local IP & Environment Audit + Companion Routing Rules quick bar
+                item(key = "audit_routing_bar") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { auditRoutingDialogTab = 0 },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("open_ip_audit_button")
+                        ) {
+                            Text("IP & DNS Audit", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { auditRoutingDialogTab = 1 },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("open_routing_rules_button")
+                        ) {
+                            Text("Routing Rules", maxLines = 1)
                         }
                     }
                 }
@@ -1898,6 +1925,13 @@ fun VpnProxyScreen(
                     Text("Cancel", style = typography.labelLarge)
                 }
             }
+        )
+    }
+
+    auditRoutingDialogTab?.let { initialTab ->
+        IpAuditAndRoutingDialog(
+            initialTab = initialTab,
+            onDismiss = { auditRoutingDialogTab = null }
         )
     }
 }
