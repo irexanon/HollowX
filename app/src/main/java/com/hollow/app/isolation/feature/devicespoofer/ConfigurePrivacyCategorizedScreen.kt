@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -129,7 +130,14 @@ fun ConfigurePrivacyCategorizedScreen(
             )
         )
     }
-    var showRegionTzEditor by remember(appInfo.instanceKey) { mutableStateOf(false) }
+    var spoofRegionEnabled by remember(appInfo.instanceKey) {
+        mutableStateOf(
+            appInfo.regionPresetId.isNotBlank() ||
+            appInfo.spoofLocationEnabled ||
+            appInfo.spoofTimezoneId.isNotBlank() ||
+            appInfo.spoofLocaleTag.isNotBlank()
+        )
+    }
 
     // Hardware Model Preset & Properties
     var selectedPreset by remember(appInfo.instanceKey) {
@@ -295,12 +303,11 @@ fun ConfigurePrivacyCategorizedScreen(
     }
 
     val saveConfiguration = {
-        val effectiveEnabled = spoofModelEnabled || spoofIdsEnabled ||
+        val effectiveEnabled = spoofRegionEnabled || spoofModelEnabled || spoofIdsEnabled ||
                 spoofNetworkEnabled || spoofGpuFingerprint ||
                 spoofWebRtc || spoofCanvasNoise || blockClipboardRead ||
                 preventScreenshots || fakeBatteryEnabled || anonymizeSensors ||
-                hideCloneEnvironment || preLaunchGuardEnabled ||
-                spoofTimezoneId.isNotBlank() || spoofLocaleTag.isNotBlank()
+                hideCloneEnvironment || preLaunchGuardEnabled
 
         viewModel.saveAppIdentitySpoofConfig(
             appInfo = appInfo,
@@ -321,7 +328,7 @@ fun ConfigurePrivacyCategorizedScreen(
             hideAdbAndDevOptions = hideAdbAndDevOptions,
             hideVpnAndProxy = hideVpnAndProxy,
             blockClipboardRead = blockClipboardRead,
-            spoofLocationEnabled = spoofLocationEnabled,
+            spoofLocationEnabled = spoofRegionEnabled && spoofLocationEnabled,
             spoofLatitude = spoofLatitude,
             spoofLongitude = spoofLongitude,
             hideMockLocation = appInfo.hideMockLocation,
@@ -349,8 +356,8 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofRamGb = if (spoofModelEnabled) appInfo.spoofRamGb else 0,
             spoofScreenResolution = if (spoofModelEnabled) appInfo.spoofScreenResolution else "",
             spoofScreenDpi = if (spoofModelEnabled) appInfo.spoofScreenDpi else 0,
-            spoofTimezoneId = spoofTimezoneId.trim(),
-            spoofLocaleTag = spoofLocaleTag.trim(),
+            spoofTimezoneId = if (spoofRegionEnabled) spoofTimezoneId.trim() else "",
+            spoofLocaleTag = if (spoofRegionEnabled) spoofLocaleTag.trim() else "",
             customUserAgent = appInfo.customUserAgent,
             spoofWebRtc = spoofWebRtc,
             spoofCanvasNoise = spoofCanvasNoise,
@@ -370,7 +377,7 @@ fun ConfigurePrivacyCategorizedScreen(
             spoofNetworkCountryIso = if (spoofNetworkEnabled) countryIso.trim() else "",
             spoofNetworkOperatorNumeric = if (spoofNetworkEnabled) simOperator.trim() else "",
             hideCloneEnvironment = hideCloneEnvironment,
-            regionPresetId = selectedRegionPresetId,
+            regionPresetId = if (spoofRegionEnabled) selectedRegionPresetId else "",
             gpsDriftEnabled = gpsDriftEnabled,
             gpsDriftMeters = gpsDriftMeters.toInt(),
             sanitizeWifiScans = sanitizeWifiScans,
@@ -544,99 +551,164 @@ fun ConfigurePrivacyCategorizedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            // SECTION 0: COMPACT 1-TAP REGION PRESET (Progressive Disclosure — zero clutter by default)
+            // SECTION 0: REGION & LOCATION (Unified Native Toggle + Helpful Guidance Note)
             item(key = "region_preset_section") {
-                val hasActiveRegionOrTz = selectedRegionPresetId.isNotBlank() ||
-                    spoofLocationEnabled ||
-                    spoofTimezoneId.isNotBlank() ||
-                    spoofLocaleTag.isNotBlank()
+                val matchedPreset = RegionPresetCatalog.findById(selectedRegionPresetId)
+                val regionSubtitle = if (spoofRegionEnabled) {
+                    val primaryPart = matchedPreset?.let { "${it.countryIso.uppercase()} • ${it.city}" }
+                        ?: spoofTimezoneId.ifBlank {
+                            if (spoofLocationEnabled) String.format(Locale.US, "%.3f, %.3f", spoofLatitude, spoofLongitude)
+                            else "Custom region"
+                        }
+                    val tzPart = spoofTimezoneId.takeIf { it.isNotBlank() && it != primaryPart }
+                    if (tzPart != null) "Active • $primaryPart ($tzPart)" else "Active • $primaryPart"
+                } else {
+                    "Disabled • Using real region, timezone & GPS"
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        NativeSectionHeader(title = "1-TAP REGION PRESET")
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (spoofLocationEnabled) scheme.primary else scheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { showInlineMapPicker = true }
-                                    .testTag("btn_inline_pick_on_map")
-                            ) {
+                    NativeSectionHeader(title = "REGION & LOCATION")
+                    GroupedList {
+                        add {
+                            NativeSwitchRow(
+                                title = "Region Spoof",
+                                subtitle = regionSubtitle,
+                                checked = spoofRegionEnabled,
+                                onCheckedChange = { enabled ->
+                                    spoofRegionEnabled = enabled
+                                    if (enabled) {
+                                        if (selectedRegionPresetId.isBlank() && spoofTimezoneId.isBlank() && !spoofLocationEnabled) {
+                                            val defaultPreset = RegionPresetCatalog.PRESETS.first()
+                                            selectedRegionPresetId = defaultPreset.id
+                                            spoofNetworkEnabled = true
+                                            carrierName = defaultPreset.carrierName
+                                            simOperator = defaultPreset.simOperatorNumeric
+                                            countryIso = defaultPreset.countryIso
+                                            spoofTimezoneId = defaultPreset.timezoneId
+                                            spoofLocaleTag = defaultPreset.localeTag
+                                            spoofLocationEnabled = true
+                                            spoofLatitude = defaultPreset.latitude
+                                            spoofLongitude = defaultPreset.longitude
+                                        }
+                                    } else {
+                                        selectedRegionPresetId = ""
+                                        spoofTimezoneId = ""
+                                        spoofLocaleTag = ""
+                                        spoofLocationEnabled = false
+                                    }
+                                },
+                                testTag = "switch_spoof_region",
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                        if (spoofRegionEnabled) {
+                            add {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    verticalAlignment = Alignment.Top,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.LocationOn,
-                                        contentDescription = "Pick location on map",
-                                        tint = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
-                                        modifier = Modifier.size(14.dp)
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = scheme.primary,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Map",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        text = "Note: Connect a matching VPN exit country in VPN & Proxy so your IP aligns with this timezone, locale, carrier & GPS. Enable Pre-Launch Guard below to block accidental IP leaks.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.onSurfaceVariant
                                     )
                                 }
                             }
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = scheme.surfaceContainerHigh,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { showRegionLibrary = true }
-                                    .testTag("btn_open_region_library")
-                            ) {
-                                Text(
-                                    text = "All (${RegionPresetCatalog.PRESETS.size})",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = scheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                    GroupedList {
-                        add {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
+                            add {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    RegionPresetCatalog.PRESETS.take(12).forEach { rp ->
-                                        val isSelected = selectedRegionPresetId == rp.id
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = if (isSelected) scheme.primary else scheme.surfaceContainerHigh,
-                                            border = if (isSelected) null else BorderStroke(0.5.dp, scheme.outlineVariant),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable {
-                                                    if (isSelected) {
-                                                        selectedRegionPresetId = ""
-                                                        spoofTimezoneId = ""
-                                                        spoofLocaleTag = ""
-                                                        spoofLocationEnabled = false
-                                                    } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Region presets",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = scheme.onSurfaceVariant
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = if (spoofLocationEnabled) scheme.primary else scheme.surfaceContainerHigh,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable { showInlineMapPicker = true }
+                                                    .testTag("btn_inline_pick_on_map")
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.LocationOn,
+                                                        contentDescription = "Pick location on map",
+                                                        tint = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                    Text(
+                                                        text = "Map",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = if (spoofLocationEnabled) scheme.onPrimary else scheme.onSurface,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = scheme.surfaceContainerHigh,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable { showRegionLibrary = true }
+                                                    .testTag("btn_open_region_library")
+                                            ) {
+                                                Text(
+                                                    text = "All (${RegionPresetCatalog.PRESETS.size})",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = scheme.onSurface,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        RegionPresetCatalog.PRESETS.take(12).forEach { rp ->
+                                            val isSelected = selectedRegionPresetId == rp.id
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = if (isSelected) scheme.primary else scheme.surfaceContainerHigh,
+                                                border = if (isSelected) null else BorderStroke(0.5.dp, scheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable {
                                                         selectedRegionPresetId = rp.id
                                                         spoofNetworkEnabled = true
                                                         carrierName = rp.carrierName
@@ -648,84 +720,57 @@ fun ConfigurePrivacyCategorizedScreen(
                                                         spoofLatitude = rp.latitude
                                                         spoofLongitude = rp.longitude
                                                     }
-                                                }
-                                                .testTag("region_preset_${rp.id}")
+                                                    .testTag("region_preset_${rp.id}")
+                                            ) {
+                                                Text(
+                                                    text = "${rp.countryIso.uppercase()} • ${rp.city}",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                    ),
+                                                    color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (spoofLocationEnabled) {
+                                        val driftTxt = if (gpsDriftEnabled) "±${gpsDriftMeters.toInt()}m drift" else "static"
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "${rp.countryIso.uppercase()} • ${rp.city}",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                                text = String.format(
+                                                    Locale.US,
+                                                    "GPS: %.4f, %.4f (%s)",
+                                                    spoofLatitude,
+                                                    spoofLongitude,
+                                                    driftTxt
                                                 ),
-                                                color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                                color = scheme.primary,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Clear GPS",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = scheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable { spoofLocationEnabled = false }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                                             )
                                         }
                                     }
                                 }
-
-                                if (spoofLocationEnabled) {
-                                    val driftTxt = if (gpsDriftEnabled) "±${gpsDriftMeters.toInt()}m drift" else "static"
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = String.format(
-                                                Locale.US,
-                                                "GPS: %.4f, %.4f (%s)",
-                                                spoofLatitude,
-                                                spoofLongitude,
-                                                driftTxt
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                            color = scheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "Clear GPS",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = scheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable { spoofLocationEnabled = false }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                } else if (!hasActiveRegionOrTz && !showRegionTzEditor) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Using real region, timezone & GPS",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = "TZ / Locale",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = scheme.primary,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable { showRegionTzEditor = true }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                .testTag("btn_expand_tz_locale")
-                                        )
-                                    }
-                                }
                             }
-                        }
-                        if (hasActiveRegionOrTz || showRegionTzEditor) {
                             add {
                                 NativeInputField(
                                     label = "Timezone (IANA)",
@@ -1429,6 +1474,7 @@ fun ConfigurePrivacyCategorizedScreen(
         RegionLibraryPickerDialog(
             selectedPresetId = selectedRegionPresetId,
             onSelect = { rp ->
+                spoofRegionEnabled = true
                 selectedRegionPresetId = rp.id
                 spoofNetworkEnabled = true
                 carrierName = rp.carrierName
@@ -1451,6 +1497,7 @@ fun ConfigurePrivacyCategorizedScreen(
             initialLon = spoofLongitude,
             onDismiss = { showInlineMapPicker = false },
             onConfirm = { pickedLat, pickedLon ->
+                spoofRegionEnabled = true
                 spoofLocationEnabled = true
                 spoofLatitude = pickedLat
                 spoofLongitude = pickedLon
