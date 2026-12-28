@@ -1,52 +1,46 @@
-# HollowX — v2.3.0 Obsidian Core
+# HollowX
 
-> **Reclaim your digital sovereignty.** HollowX is an advanced privacy defense suite for Android that isolates untrusted applications, spoofs device fingerprints, and shields your personal identity from tracker networks and telemetry surveillance.
+> **Reclaim your digital sovereignty.** HollowX is an advanced privacy defense suite for Android that isolates untrusted applications, spoofs hardware and network fingerprints, and shields your personal identity from tracker networks and telemetry surveillance.
 
 ---
 
 ## Overview
 
-In modern mobile ecosystems, invasive apps collect device serials, hardware identifiers, network traces, and physical location coordinates to build permanent tracking profiles across your digital life. 
-
-**HollowX** acts as an impenetrable privacy filter between untrusted third-party apps and your device. It feeds controlled, spoofed, or isolated data to invasive apps while keeping your true hardware footprint, location, and network activity completely hidden—without breaking app functionality.
+In modern mobile ecosystems, invasive apps collect device serials, hardware identifiers, network traces, and physical location coordinates to build permanent tracking profiles across your digital life. **HollowX** acts as an impenetrable privacy filter between untrusted third-party apps and your device. It feeds controlled, spoofed, or isolated data to invasive apps while keeping your true hardware footprint, location, and network activity completely hidden—without breaking app functionality.
 
 ---
 
 ## Core Capabilities
 
-### 🛡️ Per-App Identity Spoofing
+### 🛡️ Per-App Identity & Native Spoofing
 Take total control over how third-party applications identify your smartphone:
-- **Device & System IDs:** Randomize or spoof Android ID (SSAID), IMEI, MEID, device serial numbers, and Google Advertising IDs.
-- **Hardware Profile Masking:** Alter the visible device model, manufacturer, build fingerprint, and hardware board to match any desired device profile.
-- **Network Fingerprint Protection:** Spoof Wi-Fi MAC addresses, Bluetooth identifiers, and carrier operator tags.
-- **Granular Toggles:** Independent on/off controls for hardware identifiers and device credentials per application—you decide what each app sees.
+- **Independent Model & Device ID Controls:** Spoof Device IDs (Android ID/SSAID, IMEI, MEID, IMSI, ICCID, serial number, MAC address, Widevine ID, and Advertising ID) on their own without altering your phone model—or mask your device model independently.
+- **Hardware & System Property Parity:** Alter the visible device model, manufacturer, build fingerprint, and hardware board across Java APIs and native C++17 hooks (`libhollow_core.so`), including POSIX `TZ` and property virtualization.
+- **Network Fingerprint Protection:** Spoof Wi-Fi MAC addresses, Bluetooth identifiers, carrier operator tags, and battery/SIM state consistently across APIs.
 
-### 📍 Precision GPS Spoofer
+### 🌍 Region Spoof & Encrypted Proxy Routing
+Align your digital region and shield network traffic against geo-blocking and ISP surveillance:
+- **Region Spoof & 1-Tap VPN Sync:** Match carrier, SIM MCC/MNC, timezone, WebView `Accept-Language`, and locale to your active VPN exit country—or toggle Region Spoof independently inside any app's configuration.
+- **Servers Hub & Transparent Xray Routing:** Full-screen server manager with **Fastest (Top 10)** view, country-grouped directory, real-time delay probing, and detached Xray root daemon supporting VLESS, VMess, Trojan, and Shadowsocks.
+- **Per-App Split Routing & Leak Audit:** Route traffic from selected apps through encrypted proxies with **Local IP & DNS Audit**, **Routing Rules** export, and encrypted remote DNS resolution.
+
+### 📍 Precision GPS Spoofer & Pre-Launch Guard
 Protect your physical whereabouts against location harvesting:
-- **App-Specific Geolocation:** Assign unique mock coordinates to individual apps while keeping your system navigation intact.
-- **Global Presets & Custom Coordinates:** Choose from curated global locations or specify custom latitude and longitude coordinates.
-- **Anti-Detection Concealment:** Runs seamlessly beneath system APIs to prevent third-party apps from identifying mock location status.
+- **App-Specific Geolocation & Live Map Picker:** Assign unique mock coordinates to individual apps using a live multi-source Map Tile Picker with Nominatim city search while keeping system navigation intact.
+- **Natural GPS Drift & 32-Region Presets:** Simulate realistic movement drift around pinned coordinates and apply curated region presets cleanly.
+- **Fail-Closed Pre-Launch Guard:** Automatically block guarded app launches if your VPN or exit IP state fails verification, preventing accidental leaks.
 
 ### 🎭 App Stealth & Disguise
 Keep sensitive and high-priority apps invisible from unauthorized inspection:
 - **9-Surface `HideScope` Control:** Granular per-app hiding across Launcher & Drawer, App Suggestions, System Search, App Shortcuts, Shortcut Pickers, Widgets, Notifications, Open With Chooser, and Share Sheet.
-- **Android 14+ System-Wide Icon Overlays:** `FabricatedOverlay` / `OverlayManager` integration camouflages disguised apps across Settings, Share Sheet, Recents, and Notification Shade—even in unhooked processes.
-- **Realistic Icon Disguises:** Camouflage apps as common everyday utilities including a Calculator, Calendar, Clock, Notes, Weather, or System utility, or import custom PNG icons.
-- **Private Space & Profile Isolation:** Seamless management across Main, Work, Cloned, and Android 15+ Private Space profiles, plus ZIP stealth backup & restore.
-- **Secret Access Triggers:** Launch disguised apps discreetly using custom dialer secret codes (`*#*#CODE#*#*`) or an inconspicuous Quick Settings tile.
+- **System-Wide Icon Overlays:** `FabricatedOverlay` / `OverlayManager` integration camouflages disguised apps across Settings, Share Sheet, Recents, and Notification Shade—even in unhooked processes.
+- **Realistic Icon Disguises & Private Space:** Camouflage apps as everyday utilities or custom PNG icons across Main, Work, Cloned, and Private Space profiles, with secret dialer (`*#*#CODE#*#*`) and Quick Settings triggers.
 
-### ⚡ Encrypted Network Proxy & Servers Hub
-Shield network traffic and bypass geo-blocking or carrier surveillance:
-- **Redesigned Servers Hub:** Dedicated full-screen server manager with **Fastest (Top 10)** view, collapsible **Country-Grouped** directory, real-time Xray delay probing, and one-tap invalid config cleanup.
-- **Transparent Proxy Integration:** High-performance network tunneling powered by industry-standard Xray / V2Ray protocols (VLESS, VMess, Trojan, and Shadowsocks).
-- **Per-App Split Routing:** Route traffic from selected apps through secure encrypted proxies while keeping standard browsing and system services on direct connections.
-- **DNS Leak Prevention:** Enforce encrypted remote DNS resolution to stop ISPs and local network monitors from snooping on your domain queries.
-
-### 🔍 Real-Time Activity & Audit Logs
-Gain complete transparency into background app behavior:
-- **Live Interception Timeline:** Real-time logging across LSPosed hooks (IMEI, Android ID, GPS, Clipboard, Root/VPN checks), VPN tunnel events, App Hider, and Deadman Switch blocks.
-- **Blocked & Spoofed Request Tracking:** See exactly which data points were requested and what randomized data was returned.
-- **Search & Filter:** Filter by Blocked, Identity / GPS, Protected, or Allowed events and clear history with a single tap.
+### 🔍 Activity Logs, Diagnostics & Backup
+Gain complete transparency and portability:
+- **Live Interception Timeline:** Real-time logging across identity hooks, GPS, clipboard, root/VPN checks, App Hider, and Pre-Launch Guard blocks with one-tap search and filtering.
+- **Zero-PII Hook Health Diagnostics:** Verify active hook coverage and runtime health with automated PII redaction before exporting reports.
+- **ZIP Backup & Hardened Self-Updater:** Portable configuration backup/restore plus an in-app updater with SHA-256 verification and strict signing-certificate pinning.
 
 ---
 
@@ -54,25 +48,25 @@ Gain complete transparency into background app behavior:
 
 | Challenge | Traditional Approach | HollowX Solution |
 | :--- | :--- | :--- |
-| **Tracker Fingerprinting** | Denying app permissions often causes apps to crash or refuse to open. | Supplies believable randomized identifiers so apps function normally without capturing real data. |
-| **Physical Tracking** | Disabling GPS disables location for all apps, including genuine navigation. | Granular per-app location spoofing feeds mock locations only to target applications. |
-| **Device Inspection** | Hidden apps can often still be found in recent apps or package lists. | Stealth engine conceals apps behind working utility disguises and custom dialer launch triggers. |
-| **Network Snooping** | System-wide VPNs route all traffic, slowing down games and streaming apps. | Per-app proxy routing encrypts only high-risk applications, optimizing battery and bandwidth. |
+| **Tracker Fingerprinting** | Denying app permissions often causes apps to crash or refuse to open. | Supplies believable randomized identifiers independently for model and IDs so apps run normally without real telemetry. |
+| **Physical Tracking** | Disabling GPS disables location for all apps, including genuine navigation. | Granular per-app location spoofing with live map picking and natural drift feeds mock coordinates only to target apps. |
+| **Device Inspection** | Hidden apps can often still be found in recent apps or package lists. | Stealth engine conceals apps behind utility disguises, icon overlays, and custom dialer launch triggers. |
+| **Network Snooping** | System-wide VPNs route all traffic, slowing down games and streaming apps. | Per-app split routing, region sync, and Pre-Launch Guard protect high-risk apps without blocking daily traffic. |
 
 ---
 
 ## Design & Experience
 
-HollowX is crafted with a cohesive **Material 3 dark interface** powered by `Plus Jakarta Sans` & `JetBrains Mono` typography:
-- **Clean Dashboard:** Overflow-safe Bento status tiles and unified screen headers provide instant visibility over active protection layers.
+HollowX is crafted with a minimalist **AMOLED matte-black Material 3 interface** powered by `Plus Jakarta Sans` & `JetBrains Mono` typography:
+- **Focused Dashboard:** Clean 2×2 status tiles and a monochrome shield hero banner deliver instant clarity without visual noise.
+- **Progressive Per-App Controls:** Clean, distraction-free switches with Save & Relaunch and live GitHub-synced release highlights.
 - **Responsive Navigation:** Adaptive layout scaling, 48dp accessible touch targets, and smooth edge-to-edge transitions.
-- **Status Indicators:** Semantic color tokens and clear visual badges confirm active protection states at a glance.
 
 ---
 
 ## Product Philosophy
 
-- **Zero Data Collection:** HollowX operates entirely on your device. No analytics, no diagnostic telemetry, no external telemetry servers.
+- **Zero Data Collection:** HollowX operates entirely on your device. No analytics, no diagnostic telemetry, no external tracking servers.
 - **Non-Destructive Defense:** Rather than breaking app logic with hard crashes, HollowX feeds synthetic data that satisfies app queries safely.
 - **User Autonomy:** You maintain full authority over every individual permission, toggle, and identity parameter.
 
