@@ -293,13 +293,21 @@ fun MainAppContainer(
                 }
 
                 var changelogDismissedThisSession by remember { mutableStateOf(false) }
+                val changelogState by viewModel.changelogState.collectAsState()
                 val shouldShowChangelog = currentScreen == NavDestination.DASHBOARD &&
                     !changelogDismissedThisSession &&
                     settings.hasCompletedOnboarding &&
                     settings.lastSeenChangelogVersion < BuildConfig.VERSION_CODE
 
+                LaunchedEffect(shouldShowChangelog) {
+                    if (shouldShowChangelog) {
+                        viewModel.refreshDynamicChangelog()
+                    }
+                }
+
                 if (shouldShowChangelog) {
                     ChangelogDialog(
+                        state = changelogState,
                         onDismiss = {
                             changelogDismissedThisSession = true
                             viewModel.markChangelogSeen(BuildConfig.VERSION_CODE)
