@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.hollow.app.isolation.data.entity.AppIsolationConfig
 import com.hollow.app.isolation.hook.HollowNativeBridge
+import com.hollow.app.isolation.feature.dashboard.HollowChangelogCatalog
 import com.hollow.app.isolation.model.AppSettings
+import com.hollow.app.isolation.model.SettingsStore
 import com.hollow.app.isolation.model.DeviceProfilePreset
 import com.hollow.app.isolation.model.IsolationRuleManager
 import org.junit.Assert.assertEquals
@@ -204,5 +206,18 @@ class Phase8IndependentSpoofUnitTest {
         assertEquals("", parsedModel.macAddress)
         assertEquals("", parsedModel.serial)
         assertFalse(parsedModel.spoofDrmWidevine)
+    }
+
+    @Test
+    fun freshInstallShowsChangelogOnceAfterSetupAndPersistsSeenVersion() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val fresh = SettingsStore.load(ctx)
+        assertEquals(0, fresh.lastSeenChangelogVersion)
+        assertTrue(HollowChangelogCatalog.currentHighlights.isNotEmpty())
+
+        SettingsStore.save(ctx, fresh.copy(hasCompletedOnboarding = true, lastSeenChangelogVersion = 23))
+        val after = SettingsStore.load(ctx)
+        assertTrue(after.hasCompletedOnboarding)
+        assertEquals(23, after.lastSeenChangelogVersion)
     }
 }

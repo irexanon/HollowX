@@ -564,6 +564,10 @@ class SettingsViewModel(
         settingsRepository.completeOnboarding()
     }
 
+    fun markChangelogSeen(versionCode: Int) {
+        settingsRepository.markChangelogSeen(versionCode)
+    }
+
     fun postNotice(message: String) {
         settingsRepository.postStatusMessage(message)
     }

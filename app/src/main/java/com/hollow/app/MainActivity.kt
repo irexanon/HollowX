@@ -90,7 +90,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.isolation.feature.about.AboutScreen
 import com.hollow.app.isolation.feature.apphider.AppHiderScreen
+import com.hollow.app.BuildConfig
 import com.hollow.app.isolation.feature.audit.AuditLogsScreen
+import com.hollow.app.isolation.feature.dashboard.ChangelogDialog
 import com.hollow.app.isolation.feature.dashboard.DashboardScreen
 import com.hollow.app.isolation.feature.devicespoofer.DeviceSpooferScreen
 import com.hollow.app.isolation.feature.onboarding.GettingStartedScreen
@@ -288,6 +290,21 @@ fun MainAppContainer(
                     } else {
                         NavDestination.DASHBOARD
                     }
+                }
+
+                var changelogDismissedThisSession by remember { mutableStateOf(false) }
+                val shouldShowChangelog = currentScreen == NavDestination.DASHBOARD &&
+                    !changelogDismissedThisSession &&
+                    settings.hasCompletedOnboarding &&
+                    settings.lastSeenChangelogVersion < BuildConfig.VERSION_CODE
+
+                if (shouldShowChangelog) {
+                    ChangelogDialog(
+                        onDismiss = {
+                            changelogDismissedThisSession = true
+                            viewModel.markChangelogSeen(BuildConfig.VERSION_CODE)
+                        }
+                    )
                 }
 
                 Scaffold(

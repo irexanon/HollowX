@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hollow.app.BuildConfig
 import com.hollow.app.isolation.feature.apphider.HollowSelfStealthDialog
 import com.hollow.app.isolation.model.LauncherVisibilityMode
+import com.hollow.app.isolation.feature.dashboard.ChangelogDialog
 import com.hollow.app.isolation.ui.components.HollowScreenHeader
 import com.hollow.app.isolation.ui.components.M3eLoadingIndicator
 import com.hollow.app.isolation.ui.components.M3eWavyLinearProgressIndicator
@@ -99,6 +100,7 @@ fun SettingsScreen(
     var showBackupDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showChangelogDialog by remember { mutableStateOf(false) }
     val allApps by viewModel.allInstalledApps.collectAsState()
     val configuredAppCount = remember(allApps) { allApps.count { it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled || it.preLaunchGuardEnabled || it.isHiddenOrDisguised } }
 
@@ -245,6 +247,15 @@ fun SettingsScreen(
                 add {
                     SolidSettingsActionCard(
                         icon = Icons.Default.Info,
+                        title = "What's new",
+                        subtitle = "v${BuildConfig.VERSION_NAME} changelog & highlights",
+                        onClick = { showChangelogDialog = true },
+                        testTag = "card_whats_new_changelog"
+                    )
+                }
+                add {
+                    SolidSettingsActionCard(
+                        icon = Icons.Default.Info,
                         title = "About",
                         subtitle = "Version ${BuildConfig.VERSION_NAME}",
                         onClick = onOpenAbout,
@@ -316,6 +327,15 @@ fun SettingsScreen(
         HookDiagnosticsDialog(
             configuredAppCount = configuredAppCount,
             onDismiss = { showDiagnosticsDialog = false }
+        )
+    }
+
+    if (showChangelogDialog) {
+        ChangelogDialog(
+            onDismiss = {
+                showChangelogDialog = false
+                viewModel.markChangelogSeen(BuildConfig.VERSION_CODE)
+            }
         )
     }
 

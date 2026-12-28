@@ -107,6 +107,10 @@ class SettingsRepository(
         updateSettings(persist = true) { it.copy(hasCompletedOnboarding = true) }
     }
 
+    fun markChangelogSeen(versionCode: Int) {
+        updateSettings(persist = true) { it.copy(lastSeenChangelogVersion = versionCode) }
+    }
+
     fun updateSettings(
         persist: Boolean = true,
         transform: (AppSettings) -> AppSettings

@@ -15,6 +15,7 @@ data class AppSettings(
     val dynamicColor: Boolean = false,
     /** Whether the user has completed or dismissed the Getting Started & Permissions screen. */
     val hasCompletedOnboarding: Boolean = false,
+    val lastSeenChangelogVersion: Int = 0,
     /** How Hollow itself appears in launchers & SystemUI. */
     val hollowVisibilityMode: LauncherVisibilityMode = LauncherVisibilityMode.VISIBLE,
     /** Custom spoofed launcher name for Hollow when disguised. */
@@ -85,6 +86,7 @@ object SettingsStore {
     private const val K_DARK = "dark_theme_v2"
     private const val K_DYNAMIC = "dynamic_color"
     private const val K_ONBOARDING_COMPLETED = "onboarding_completed_v3"
+    private const val K_LAST_CHANGELOG_VERSION = "last_changelog_version_code"
     private const val K_HOLLOW_VISIBILITY = "hollow_visibility_mode"
     private const val K_HOLLOW_NAME = "hollow_custom_name"
     private const val K_HOLLOW_ICON = "hollow_icon_preset"
@@ -173,6 +175,7 @@ object SettingsStore {
             darkTheme = p.getBoolean(K_DARK, true),
             dynamicColor = p.getBoolean(K_DYNAMIC, false),
             hasCompletedOnboarding = onboardingDone,
+            lastSeenChangelogVersion = p.getInt(K_LAST_CHANGELOG_VERSION, 0),
             hollowVisibilityMode = hollowVis,
             hollowCustomName = p.getString(K_HOLLOW_NAME, "Calculator") ?: "Calculator",
             hollowIconPreset = hollowIcon,
@@ -220,6 +223,7 @@ object SettingsStore {
             .putBoolean(K_DARK, settings.darkTheme)
             .putBoolean(K_DYNAMIC, settings.dynamicColor)
             .putBoolean(K_ONBOARDING_COMPLETED, settings.hasCompletedOnboarding)
+            .putInt(K_LAST_CHANGELOG_VERSION, settings.lastSeenChangelogVersion)
             .putString(K_HOLLOW_VISIBILITY, settings.hollowVisibilityMode.name)
             .putString(K_HOLLOW_NAME, settings.hollowCustomName)
             .putString(K_HOLLOW_ICON, settings.hollowIconPreset.name)
