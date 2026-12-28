@@ -500,8 +500,8 @@ fun LsposedStatusBanner(
     isChecking: Boolean = false,
     onToggle: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onRefresh: () -> Unit = onToggle,
-    isNativeCoreLoaded: Boolean = false,
-    onOpenCoreHealth: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") isNativeCoreLoaded: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") onOpenCoreHealth: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isFullyActive = isLsposedActive && isRootActive
@@ -540,35 +540,34 @@ fun LsposedStatusBanner(
     val scheme = MaterialTheme.colorScheme
     val isDark = scheme.background.luminance() < 0.5f
 
-    val subline = when {
-        isChecking -> "Checking Root & LSPosed engine..."
-        isFullyActive -> "Protection Engine Active • All shields ready"
-        isRootActive && !isLsposedActive -> "LSPosed Inactive • Enable HollowX module"
-        !isRootActive && isLsposedActive -> "Root Inactive • Grant superuser access"
-        else -> "Engine Inactive • Root & LSPosed required"
-    }
-
     val pillText = when {
         isChecking -> "Checking"
         isFullyActive -> "Working"
         isPartial -> "Partial"
         else -> "Inactive"
     }
+    // Classic monochrome Working badge — NO green text or green tint
     val pillBgTarget = when {
         isChecking -> scheme.surfaceContainerHigh
-        isFullyActive -> StatusActiveContainer
+        isFullyActive -> scheme.surfaceContainerHigh
         isPartial -> StatusWarningContainer
         else -> StatusErrorContainer
     }
     val pillTextTarget = when {
         isChecking -> scheme.onSurfaceVariant
-        isFullyActive -> StatusActiveGreen
+        isFullyActive -> scheme.onSurface
+        isPartial -> StatusWarningAmber
+        else -> StatusErrorRed
+    }
+    val dotMatrixTint = when {
+        isChecking -> scheme.onSurfaceVariant
+        isFullyActive -> scheme.onSurface
         isPartial -> StatusWarningAmber
         else -> StatusErrorRed
     }
     val cardAccentBase = when {
-        isChecking -> scheme.surfaceContainerHigh
-        isFullyActive -> scheme.surfaceContainer
+        isChecking -> scheme.surfaceContainerLow
+        isFullyActive -> scheme.surfaceContainerLow
         isPartial -> StatusWarningContainer
         else -> StatusErrorContainer
     }
@@ -576,15 +575,21 @@ fun LsposedStatusBanner(
     val animAccentBase by animateColorAsState(cardAccentBase, tween(320), label = "hero_base")
     val pillBgColor by animateColorAsState(pillBgTarget, tween(320), label = "hero_pill_bg")
     val pillTextColor by animateColorAsState(pillTextTarget, tween(320), label = "hero_pill_fg")
-    val cardBgColor = if (isDark) lerp(animAccentBase, scheme.surfaceContainerLow, 0.55f) else animAccentBase
+    val animDotTint by animateColorAsState(dotMatrixTint, tween(320), label = "hero_dot_tint")
+    val cardBgColor = if (isDark && (isPartial || (!isFullyActive && !isChecking))) {
+        lerp(animAccentBase, scheme.surfaceContainerLow, 0.58f)
+    } else {
+        animAccentBase
+    }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(
-            0.5.dp,
-            if (isFullyActive || isChecking) scheme.outlineVariant else pillTextColor.copy(alpha = 0.28f)
-        ),
+        border = if (isPartial || (!isFullyActive && !isChecking)) {
+            BorderStroke(0.5.dp, animDotTint.copy(alpha = 0.28f))
+        } else {
+            null
+        },
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -594,7 +599,7 @@ fun LsposedStatusBanner(
             .testTag("lsposed_status_banner")
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle diagonal dot matrix on right side
+            // Diagonal dot matrix panel on the right half (matching classic HollowX banner)
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width
                 val h = size.height
@@ -603,35 +608,35 @@ fun LsposedStatusBanner(
                     moveTo(w * 0.62f, 0f)
                     lineTo(w, 0f)
                     lineTo(w, h)
-                    lineTo(w * 0.50f, h)
+                    lineTo(w * 0.48f, h)
                     close()
                 }
                 drawPath(
                     path = darkPanelPath,
-                    color = pillTextColor.copy(alpha = 0.05f)
+                    color = animDotTint.copy(alpha = if (isDark) 0.045f else 0.06f)
                 )
 
                 drawLine(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            pillTextColor.copy(alpha = 0.02f),
-                            pillTextColor.copy(alpha = 0.14f),
-                            pillTextColor.copy(alpha = 0.02f)
+                            animDotTint.copy(alpha = 0.02f),
+                            animDotTint.copy(alpha = 0.14f),
+                            animDotTint.copy(alpha = 0.02f)
                         ),
                         start = Offset(w * 0.62f, 0f),
-                        end = Offset(w * 0.50f, h)
+                        end = Offset(w * 0.48f, h)
                     ),
                     start = Offset(w * 0.62f, 0f),
-                    end = Offset(w * 0.50f, h),
+                    end = Offset(w * 0.48f, h),
                     strokeWidth = 1.dp.toPx()
                 )
 
                 val spacing = 10.dp.toPx()
-                val baseDotRadius = 1.1.dp.toPx()
-                val startX = w * 0.52f
-                val emblemCenterX = w * 0.84f
-                val emblemCenterY = h * 0.48f
-                val maxDist = w * 0.30f
+                val baseDotRadius = 1.15.dp.toPx()
+                val startX = w * 0.48f
+                val emblemCenterX = w * 0.80f
+                val emblemCenterY = h * 0.42f
+                val maxDist = w * 0.34f
 
                 var x = startX
                 var col = 0
@@ -639,18 +644,18 @@ fun LsposedStatusBanner(
                     var y = 8.dp.toPx()
                     var row = 0
                     while (y < h - 8.dp.toPx()) {
-                        val diagBoundaryX = w * 0.62f - (y / h) * (w * 0.12f)
+                        val diagBoundaryX = w * 0.62f - (y / h) * (w * 0.14f)
                         if (x >= diagBoundaryX) {
                             val dx = x - emblemCenterX
                             val dy = y - emblemCenterY
                             val dist = kotlin.math.sqrt(dx * dx + dy * dy)
                             val radialFactor = (1f - (dist / maxDist).coerceIn(0f, 1f))
                             val pulse = (kotlin.math.sin(wavePhase - dist * 0.045f + (col + row) * 0.35f) + 1f) * 0.5f
-                            val dotAlpha = (0.06f + radialFactor * 0.24f * (0.45f + 0.55f * pulse)).coerceIn(0.05f, 0.36f)
+                            val dotAlpha = (0.06f + radialFactor * 0.24f * (0.45f + 0.55f * pulse)).coerceIn(0.05f, 0.34f)
                             val radiusScale = 0.85f + 0.3f * pulse
 
                             drawCircle(
-                                color = pillTextColor.copy(alpha = dotAlpha),
+                                color = animDotTint.copy(alpha = dotAlpha),
                                 radius = baseDotRadius * radiusScale,
                                 center = Offset(x, y)
                             )
@@ -667,128 +672,95 @@ fun LsposedStatusBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Your Privacy, Your Rules",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        text = "Your Privacy\nYour Rules",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 30.sp
+                        ),
                         color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = subline,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            color = pillBgColor,
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(0.5.dp, pillTextColor.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            ) {
-                                if (isChecking) {
-                                    M3eLoadingIndicator(
-                                        size = 11.dp,
-                                        color = pillTextColor
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(pillTextColor)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = pillText,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = pillTextColor,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        if (onOpenCoreHealth != null) {
-                            Surface(
-                                color = scheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(0.5.dp, scheme.outlineVariant),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { onOpenCoreHealth() }
-                                    .testTag("hero_core_health_pill")
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = if (isNativeCoreLoaded) "Core v1" else "Core Health",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = scheme.onSurface,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Canvas(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .graphicsLayer { rotationZ = ringRotation }
-                    ) {
-                        val strokePx = 1.5.dp.toPx()
-                        val radius = (this.size.minDimension - strokePx) / 2f
-                        val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                            intervals = floatArrayOf(4.2.dp.toPx(), 3.2.dp.toPx()),
-                            phase = 0f
-                        )
-                        drawCircle(
-                            color = pillTextColor.copy(alpha = 0.45f),
-                            radius = radius,
-                            style = Stroke(width = strokePx, pathEffect = dashEffect, cap = StrokeCap.Round)
-                        )
-                    }
                     Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(pillBgColor)
+                        modifier = Modifier.size(58.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = pillTextColor,
-                            modifier = Modifier.size(18.dp)
+                        Canvas(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .graphicsLayer { rotationZ = ringRotation }
+                        ) {
+                            val strokePx = 1.6.dp.toPx()
+                            val radius = (this.size.minDimension - strokePx) / 2f
+                            val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                intervals = floatArrayOf(4.5.dp.toPx(), 3.4.dp.toPx()),
+                                phase = 0f
+                            )
+                            drawCircle(
+                                color = animDotTint.copy(alpha = 0.38f),
+                                radius = radius,
+                                style = Stroke(width = strokePx, pathEffect = dashEffect, cap = StrokeCap.Round)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(pillBgColor)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = pillTextColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Surface(
+                        color = pillBgColor,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(
+                            0.5.dp,
+                            if (isFullyActive) scheme.outlineVariant.copy(alpha = 0.7f) else pillTextColor.copy(alpha = 0.35f)
                         )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            if (isChecking) {
+                                M3eLoadingIndicator(
+                                    size = 11.dp,
+                                    color = pillTextColor
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = pillText,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = pillTextColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

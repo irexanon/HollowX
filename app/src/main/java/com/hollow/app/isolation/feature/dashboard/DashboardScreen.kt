@@ -76,8 +76,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.hollow.app.isolation.feature.settings.HookDiagnosticsDialog
-import com.hollow.app.isolation.hook.HollowNativeBridge
 import com.hollow.app.isolation.ui.components.HollowSectionLabel
 import com.hollow.app.isolation.ui.components.LsposedStatusBanner
 import com.hollow.app.isolation.ui.navigation.pressScale
@@ -123,8 +121,6 @@ fun DashboardScreen(
     val routedAppsCount = remember(allApps) { allApps.count { it.vpnProxyEnabled } }
 
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
-    var showCoreDiagnosticsDialog by remember { mutableStateOf(false) }
-    val isCoreLoaded = remember { HollowNativeBridge.ensureLoaded() }
 
     // Immediately re-check Root & LSPosed whenever returning to foreground
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -165,8 +161,6 @@ fun DashboardScreen(
                 isChecking = isCheckingDiagnostics,
                 onToggle = { showDiagnosticsSheet = true },
                 onRefresh = { viewModel.refreshDiagnostics() },
-                isNativeCoreLoaded = isCoreLoaded,
-                onOpenCoreHealth = { showCoreDiagnosticsDialog = true },
                 modifier = Modifier.staggerIn(0, listState)
             )
         }
@@ -205,7 +199,7 @@ fun DashboardScreen(
                     metricValue = identitySpoofedCount,
                     metricFallback = null,
                     subtitle = if (identitySpoofedCount == 0) "Hardware spoof" else "Apps isolated",
-                    accentColor = scheme.secondary,
+                    accentColor = scheme.primary,
                     icon = Icons.Default.Fingerprint,
                     onClick = onNavigateToDeviceSpoofer,
                     testTag = "card_device_spoofer",
@@ -228,7 +222,7 @@ fun DashboardScreen(
                     metricValue = locationSpoofedCount,
                     metricFallback = null,
                     subtitle = if (locationSpoofedCount == 0) "Mock location" else "Apps teleported",
-                    accentColor = scheme.secondary,
+                    accentColor = scheme.primary,
                     icon = Icons.Default.GpsFixed,
                     onClick = onNavigateToGpsSpoofer,
                     testTag = "card_gps_spoofer",
@@ -276,8 +270,7 @@ fun DashboardScreen(
                 interactionSource = interactionSource,
                 color = scheme.surfaceContainerLow,
                 shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
-                modifier = Modifier
+                        modifier = Modifier
                     .fillMaxWidth()
                     .staggerIn(5, listState)
                     .pressScale(interactionSource, pressedScale = 0.98f)
@@ -358,18 +351,6 @@ fun DashboardScreen(
                 }
             }
         }
-    }
-
-    if (showCoreDiagnosticsDialog) {
-        val protectedCount = remember(allApps) {
-            allApps.count {
-                it.isIdentitySpoofed || it.spoofLocationEnabled || it.vpnProxyEnabled || it.preLaunchGuardEnabled || it.isHiddenOrDisguised
-            }
-        }
-        HookDiagnosticsDialog(
-            configuredAppCount = protectedCount,
-            onDismiss = { showCoreDiagnosticsDialog = false }
-        )
     }
 
     if (showDiagnosticsSheet) {
@@ -664,7 +645,6 @@ private fun BentoModuleTile(
         interactionSource = source,
         shape = RoundedCornerShape(22.dp),
         color = scheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = modifier
             .pressScale(source, pressedScale = 0.96f)
             .testTag(testTag)
