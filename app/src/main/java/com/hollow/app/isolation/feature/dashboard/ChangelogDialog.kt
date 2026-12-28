@@ -1,6 +1,5 @@
 package com.hollow.app.isolation.feature.dashboard
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,27 +9,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hollow.app.BuildConfig
 import com.hollow.app.isolation.ui.components.HollowDynamicEmblem
 
@@ -51,127 +53,153 @@ data class ChangelogHighlight(
 object HollowChangelogCatalog {
     val currentHighlights: List<ChangelogHighlight> = listOf(
         ChangelogHighlight(
-            icon = Icons.Default.Shield,
-            title = "Native Stealth Core (libhollow_core)",
-            summary = "Bionic system property overrides, POSIX TZ sync, /proc/net/route & getifaddrs VPN masking with 16KB page alignment."
-        ),
-        ChangelogHighlight(
             icon = Icons.Default.Fingerprint,
-            title = "Independent Model & Device IDs",
-            summary = "Spoof Android ID, IMEI, MAC, Serial & Widevine independently without touching your real phone model—or vice versa."
+            title = "Independent Identity Controls",
+            summary = "Spoof Device IDs without altering your real phone model, or switch models on their own."
         ),
         ChangelogHighlight(
             icon = Icons.Default.Public,
-            title = "32-Country Region & VPN Sync",
-            summary = "1-tap Region Spoof toggle matching carrier MCC/MNC, timezone, locale & GPS with your active VPN exit country."
+            title = "Region & VPN Sync",
+            summary = "Align carrier, timezone, language, and GPS with your active VPN exit country in one tap."
         ),
         ChangelogHighlight(
             icon = Icons.Default.LocationOn,
-            title = "Interactive Map & Pre-Launch Guard",
-            summary = "Pick exact GPS coordinates on a live map with realistic micro-drift and fail-closed country/proxy guard protection."
+            title = "Live Map & Launch Guard",
+            summary = "Pin exact GPS coordinates with natural drift and block launches if your IP leaks."
         ),
         ChangelogHighlight(
-            icon = Icons.Default.Lock,
-            title = "IP & DNS Audit + Routing Rules",
-            summary = "Audit WebRTC/DNS/exit country leaks and export ready-to-use routing rules inside VPN & Proxy."
-        ),
-        ChangelogHighlight(
-            icon = Icons.Default.VisibilityOff,
-            title = "Minimalist Stealth Black UI",
-            summary = "Ultra-clean AMOLED black dashboard, crisp white emblem and zero-clutter progressive app configuration."
+            icon = Icons.Default.Shield,
+            title = "Refined Stealth Experience",
+            summary = "Deep AMOLED black surfaces, minimalist dashboard, and cleaner per-app toggles."
         )
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangelogDialog(
     onDismiss: () -> Unit,
     versionName: String = BuildConfig.VERSION_NAME
 ) {
     val scheme = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = scheme.surfaceContainerLow,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.testTag("hollow_changelog_dialog"),
-        title = {
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(scheme.outlineVariant)
+            )
+        },
+        modifier = Modifier.testTag("hollow_changelog_dialog")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(top = 10.dp, bottom = 24.dp)
+        ) {
+            // Editorial header: crisp emblem + version pill + bold headline
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                HollowDynamicEmblem(size = 34.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                HollowDynamicEmblem(size = 28.dp)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = scheme.surfaceContainerHigh
+                ) {
                     Text(
-                        text = "What's New",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = scheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "HollowX is ready • v$versionName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
+                        text = "v$versionName",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
-        },
-        text = {
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "What's New in HollowX",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp
+                ),
+                color = scheme.onSurface
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "Key highlights in this release.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant.copy(alpha = 0.5f)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Clean, borderless editorial feature list (Apple / Linear / Nothing style)
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 390.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 HollowChangelogCatalog.currentHighlights.forEach { item ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = scheme.surfaceContainer,
-                        border = BorderStroke(0.5.dp, scheme.outlineVariant.copy(alpha = 0.55f)),
+                    Row(
+                        verticalAlignment = Alignment.Top,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.Top,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(scheme.surfaceContainerHigh)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(scheme.surfaceContainerHigh)
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = null,
-                                    tint = scheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = item.summary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant
-                                )
-                            }
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = item.summary,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                color = scheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
+
+            Spacer(modifier = Modifier.height(28.dp))
+
             Button(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(50),
@@ -179,17 +207,17 @@ fun ChangelogDialog(
                     containerColor = scheme.primary,
                     contentColor = scheme.onPrimary
                 ),
-                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .testTag("btn_dismiss_changelog")
             ) {
                 Text(
-                    text = "Got it",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    text = "Continue",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
         }
-    )
+    }
 }
