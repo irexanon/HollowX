@@ -20,6 +20,8 @@ import com.hollow.app.isolation.mount.MountEntry
 import com.hollow.app.isolation.mount.MountManager
 import com.hollow.app.isolation.pkg.InstalledAppInfo
 import com.hollow.app.isolation.util.GithubReleaseInfo
+import com.hollow.app.isolation.feature.dashboard.HollowChangelogCatalog
+import com.hollow.app.isolation.util.DynamicChangelogState
 import com.hollow.app.isolation.util.GithubReleaseUpdater
 import com.hollow.app.isolation.util.PinSecurityHelper
 import com.hollow.app.isolation.util.ReleaseUpdateState
@@ -112,6 +114,17 @@ class SettingsViewModel(
 
     private val _releaseUpdateState = MutableStateFlow<ReleaseUpdateState>(ReleaseUpdateState.Idle)
     val releaseUpdateState: StateFlow<ReleaseUpdateState> = _releaseUpdateState.asStateFlow()
+    private val _changelogState = MutableStateFlow<DynamicChangelogState>(
+        DynamicChangelogState.Ready(
+            changelog = GithubReleaseUpdater.loadCachedOrDefaultChangelog(
+                context = app,
+                fallbackHighlights = HollowChangelogCatalog.defaultHighlights
+            ),
+            isSyncing = false
+        )
+    )
+    val changelogState: StateFlow<DynamicChangelogState> = _changelogState.asStateFlow()
+    private var changelogFetchJob: Job? = null
 
     private val _android14OverlayStatus = MutableStateFlow(MountManager.Android14OverlayStatus())
     val android14OverlayStatus: StateFlow<MountManager.Android14OverlayStatus> = _android14OverlayStatus.asStateFlow()
@@ -143,6 +156,10 @@ class SettingsViewModel(
             _isNetProxyModuleDetected.value = XrayIptablesManager.isNetProxyModuleDetected()
             _isTproxySupported.value = XrayIptablesManager.isTproxySupportedByKernel()
             _android14OverlayStatus.value = MountManager.getAndroid14OverlayStatus()
+            val currentChangelog = (_changelogState.value as? DynamicChangelogState.Ready)?.changelog
+            if (currentChangelog == null || !currentChangelog.isFromGithub) {
+                refreshDynamicChangelog()
+            }
         }
     }
 
@@ -566,6 +583,29 @@ class SettingsViewModel(
 
     fun markChangelogSeen(versionCode: Int) {
         settingsRepository.markChangelogSeen(versionCode)
+    }
+
+    fun refreshDynamicChangelog() {
+        if (changelogFetchJob?.isActive == true) return
+        changelogFetchJob = viewModelScope.launch {
+            val prev = (_changelogState.value as? DynamicChangelogState.Ready)?.changelog
+                ?: GithubReleaseUpdater.loadCachedOrDefaultChangelog(
+                    context = app,
+                    fallbackHighlights = HollowChangelogCatalog.defaultHighlights
+                )
+            _changelogState.value = DynamicChangelogState.Ready(changelog = prev, isSyncing = true)
+            GithubReleaseUpdater.fetchDynamicReleaseChangelog(
+                context = app,
+                fallbackHighlights = HollowChangelogCatalog.defaultHighlights
+            ).fold(
+                onSuccess = { fresh ->
+                    _changelogState.value = DynamicChangelogState.Ready(changelog = fresh, isSyncing = false)
+                },
+                onFailure = {
+                    _changelogState.value = DynamicChangelogState.Ready(changelog = prev, isSyncing = false)
+                }
+            )
+        }
     }
 
     fun postNotice(message: String) {

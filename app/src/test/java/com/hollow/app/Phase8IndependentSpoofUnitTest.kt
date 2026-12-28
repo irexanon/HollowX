@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.hollow.app.isolation.data.entity.AppIsolationConfig
 import com.hollow.app.isolation.hook.HollowNativeBridge
 import com.hollow.app.isolation.feature.dashboard.HollowChangelogCatalog
+import com.hollow.app.isolation.util.ChangelogIconKind
+import com.hollow.app.isolation.util.GithubReleaseUpdater
 import com.hollow.app.isolation.model.AppSettings
 import com.hollow.app.isolation.model.SettingsStore
 import com.hollow.app.isolation.model.DeviceProfilePreset
@@ -219,5 +221,96 @@ class Phase8IndependentSpoofUnitTest {
         val after = SettingsStore.load(ctx)
         assertTrue(after.hasCompletedOnboarding)
         assertEquals(23, after.lastSeenChangelogVersion)
+    }
+
+    @Test
+    fun dynamicChangelog_parsesGithubReleaseMarkdownIntoCleanHighlights() {
+        val sampleMarkdown = """
+            ## HollowX v2.6.0 — Obsidian Core
+
+            ### What's New in v2.6.0
+            - **Monochrome AMOLED & Darker Carbon Theme:** Pure `#000000` AMOLED canvas and crisp surfaces
+            - **Deep Identity Spoofing Consistency:** Consistent [Build](https://example.com) & IMEI hooks
+            - **Region & VPN Sync:** Align carrier, timezone, and GPS with your active VPN exit country
+            - Standalone improvements to stability without a colon
+
+            ### Requirements
+            - Android 7.0+
+
+            ### Verification (SHA-256)
+            ```
+            9ddde4545f987f7ed2ec6c457e7ab6bf523bfce74077eeb6a681135d7fb37f42  HollowX.apk
+            ```
+            **Full Changelog**: https://github.com/irexanon/HollowX/compare/v2.5.0...v2.6.0
+        """.trimIndent()
+
+        val highlights = GithubReleaseUpdater.parseChangelogHighlights(sampleMarkdown)
+        assertEquals(4, highlights.size)
+        assertEquals("Monochrome AMOLED & Darker Carbon Theme", highlights[0].title)
+        assertEquals("Pure #000000 AMOLED canvas and crisp surfaces", highlights[0].summary)
+        assertEquals(ChangelogIconKind.SHIELD, highlights[0].iconKind)
+
+        assertEquals("Deep Identity Spoofing Consistency", highlights[1].title)
+        assertEquals("Consistent Build & IMEI hooks", highlights[1].summary)
+        assertEquals(ChangelogIconKind.IDENTITY, highlights[1].iconKind)
+
+        assertEquals("Region & VPN Sync", highlights[2].title)
+        assertEquals(ChangelogIconKind.REGION, highlights[2].iconKind)
+
+        assertEquals("Standalone improvements to stability without a colon", highlights[3].summary)
+    }
+
+    @Test
+    fun dynamicChangelog_selectsMatchingVersionOrFallsBackToLatestAndCaches() {
+        val payload = """
+            [
+              {
+                "tag_name": "v2.6.0",
+                "name": "HollowX v2.6.0 — Obsidian Core",
+                "draft": true,
+                "prerelease": false,
+                "published_at": "2026-12-28T01:00:00Z",
+                "body": "- **Draft Item:** Should be skipped"
+              },
+              {
+                "tag_name": "v2.5.0",
+                "name": "HollowX v2.5.0 — Obsidian Core",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2026-12-27T01:00:00Z",
+                "body": "- **VPN Exit Routing:** Updated xray routing"
+              },
+              {
+                "tag_name": "v2.3.0",
+                "name": "HollowX v2.3.0 — Phantom Core",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2026-12-20T01:00:00Z",
+                "body": "- **Independent Identity:** Split phone model and device IDs"
+              }
+            ]
+        """.trimIndent()
+
+        val matched = GithubReleaseUpdater.parseReleaseChangelogFromArray(payload, localVersion = "2.3.0")
+        assertNotNull(matched)
+        assertEquals("v2.3.0", matched!!.versionTag)
+        assertEquals("Phantom Core", matched.releaseTitle)
+        assertEquals("2026-12-20", matched.publishedAt)
+        assertEquals("Independent Identity", matched.highlights.first().title)
+
+        val latestFallback = GithubReleaseUpdater.parseReleaseChangelogFromArray(payload, localVersion = "9.9.9")
+        assertNotNull(latestFallback)
+        assertEquals("v2.5.0", latestFallback!!.versionTag)
+        assertEquals("VPN Exit Routing", latestFallback.highlights.first().title)
+
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        GithubReleaseUpdater.saveCachedChangelog(ctx, matched, localVersion = "2.3.0")
+        val loaded = GithubReleaseUpdater.loadCachedOrDefaultChangelog(ctx, HollowChangelogCatalog.defaultHighlights, localVersion = "2.3.0")
+        assertTrue(loaded.isFromGithub)
+        assertEquals("Independent Identity", loaded.highlights.first().title)
+
+        val upgradedFallback = GithubReleaseUpdater.loadCachedOrDefaultChangelog(ctx, HollowChangelogCatalog.defaultHighlights, localVersion = "2.4.0")
+        assertFalse(upgradedFallback.isFromGithub)
+        assertEquals(HollowChangelogCatalog.defaultHighlights.size, upgradedFallback.highlights.size)
     }
 }

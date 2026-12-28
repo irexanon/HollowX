@@ -1,5 +1,9 @@
 package com.hollow.app.isolation.feature.dashboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hollow.app.BuildConfig
 import com.hollow.app.isolation.ui.components.HollowDynamicEmblem
+import com.hollow.app.isolation.util.ChangelogHighlightItem
+import com.hollow.app.isolation.util.ChangelogIconKind
+import com.hollow.app.isolation.util.DynamicChangelogState
+import com.hollow.app.isolation.util.GithubReleaseChangelog
 
 data class ChangelogHighlight(
     val icon: ImageVector,
@@ -50,39 +61,83 @@ data class ChangelogHighlight(
     val summary: String
 )
 
+internal fun ChangelogIconKind.toImageVector(): ImageVector = when (this) {
+    ChangelogIconKind.IDENTITY -> Icons.Default.Fingerprint
+    ChangelogIconKind.REGION -> Icons.Default.Public
+    ChangelogIconKind.LOCATION -> Icons.Default.LocationOn
+    ChangelogIconKind.SHIELD -> Icons.Default.Shield
+    ChangelogIconKind.LOCK -> Icons.Default.Lock
+    ChangelogIconKind.INFO -> Icons.Default.Info
+}
+
 object HollowChangelogCatalog {
-    val currentHighlights: List<ChangelogHighlight> = listOf(
-        ChangelogHighlight(
-            icon = Icons.Default.Fingerprint,
+    val defaultHighlights: List<ChangelogHighlightItem> = listOf(
+        ChangelogHighlightItem(
+            iconKind = ChangelogIconKind.IDENTITY,
             title = "Independent Identity Controls",
             summary = "Spoof Device IDs without altering your real phone model, or switch models on their own."
         ),
-        ChangelogHighlight(
-            icon = Icons.Default.Public,
+        ChangelogHighlightItem(
+            iconKind = ChangelogIconKind.REGION,
             title = "Region & VPN Sync",
             summary = "Align carrier, timezone, language, and GPS with your active VPN exit country in one tap."
         ),
-        ChangelogHighlight(
-            icon = Icons.Default.LocationOn,
+        ChangelogHighlightItem(
+            iconKind = ChangelogIconKind.LOCATION,
             title = "Live Map & Launch Guard",
             summary = "Pin exact GPS coordinates with natural drift and block launches if your IP leaks."
         ),
-        ChangelogHighlight(
-            icon = Icons.Default.Shield,
+        ChangelogHighlightItem(
+            iconKind = ChangelogIconKind.SHIELD,
             title = "Refined Stealth Experience",
             summary = "Deep AMOLED black surfaces, minimalist dashboard, and cleaner per-app toggles."
         )
     )
+
+    val currentHighlights: List<ChangelogHighlight> = defaultHighlights.map {
+        ChangelogHighlight(
+            icon = it.iconKind.toImageVector(),
+            title = it.title,
+            summary = it.summary
+        )
+    }
+
+    fun defaultChangelog(versionName: String = BuildConfig.VERSION_NAME): GithubReleaseChangelog =
+        GithubReleaseChangelog(
+            versionTag = "v$versionName",
+            releaseTitle = "",
+            publishedAt = "",
+            highlights = defaultHighlights,
+            isFromGithub = false
+        )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangelogDialog(
     onDismiss: () -> Unit,
+    state: DynamicChangelogState = DynamicChangelogState.Ready(HollowChangelogCatalog.defaultChangelog()),
     versionName: String = BuildConfig.VERSION_NAME
 ) {
     val scheme = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val readyState = state as DynamicChangelogState.Ready
+    val changelog = readyState.changelog
+    val versionBadge = changelog.versionTag.ifBlank { "v$versionName" }
+    val subtitleText = buildString {
+        if (changelog.releaseTitle.isNotBlank()) {
+            append(changelog.releaseTitle)
+            if (changelog.publishedAt.isNotBlank()) {
+                append(" • ")
+                append(changelog.publishedAt)
+            }
+        } else if (changelog.publishedAt.isNotBlank()) {
+            append("Released ")
+            append(changelog.publishedAt)
+        } else {
+            append("Key highlights in this release.")
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -107,7 +162,6 @@ fun ChangelogDialog(
                 .padding(horizontal = 24.dp)
                 .padding(top = 10.dp, bottom = 24.dp)
         ) {
-            // Editorial header: crisp emblem + version pill + bold headline
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -118,10 +172,33 @@ fun ChangelogDialog(
                     color = scheme.surfaceContainerHigh
                 ) {
                     Text(
-                        text = "v$versionName",
+                        text = versionBadge,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = scheme.onSurface,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                if (readyState.isSyncing) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            strokeWidth = 1.5.dp,
+                            color = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Syncing notes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                } else if (changelog.isFromGithub) {
+                    Text(
+                        text = "GitHub Release",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.78f)
                     )
                 }
             }
@@ -140,7 +217,7 @@ fun ChangelogDialog(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Key highlights in this release.",
+                text = subtitleText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant
             )
@@ -154,45 +231,55 @@ fun ChangelogDialog(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Clean, borderless editorial feature list (Apple / Linear / Nothing style)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+            AnimatedContent(
+                targetState = changelog.highlights,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "changelog_highlights_transition",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                HollowChangelogCatalog.currentHighlights.forEach { item ->
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(scheme.surfaceContainerHigh)
+                    .weight(1f, fill = false)
+            ) { highlights ->
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    highlights.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = scheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = scheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = item.summary,
-                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                color = scheme.onSurfaceVariant
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(scheme.surfaceContainerHigh)
+                            ) {
+                                Icon(
+                                    imageVector = item.iconKind.toImageVector(),
+                                    contentDescription = null,
+                                    tint = scheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = item.summary,
+                                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

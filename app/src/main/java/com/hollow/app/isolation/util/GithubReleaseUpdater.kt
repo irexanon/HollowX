@@ -10,6 +10,7 @@ import com.hollow.app.BuildConfig
 import com.hollow.app.isolation.mount.MountManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -32,6 +33,36 @@ data class GithubReleaseInfo(
     val expectedSha256: String = ""
 )
 
+enum class ChangelogIconKind {
+    IDENTITY,
+    REGION,
+    LOCATION,
+    SHIELD,
+    LOCK,
+    INFO
+}
+
+data class ChangelogHighlightItem(
+    val title: String,
+    val summary: String,
+    val iconKind: ChangelogIconKind = ChangelogIconKind.INFO
+)
+
+data class GithubReleaseChangelog(
+    val versionTag: String,
+    val releaseTitle: String,
+    val publishedAt: String,
+    val highlights: List<ChangelogHighlightItem>,
+    val isFromGithub: Boolean = true
+)
+
+sealed interface DynamicChangelogState {
+    data class Ready(
+        val changelog: GithubReleaseChangelog,
+        val isSyncing: Boolean = false
+    ) : DynamicChangelogState
+}
+
 sealed interface ReleaseUpdateState {
     data object Idle : ReleaseUpdateState
     data object Checking : ReleaseUpdateState
@@ -48,6 +79,14 @@ object GithubReleaseUpdater {
     const val PUBLIC_REPO_URL = "https://github.com/$PUBLIC_REPO_SLUG"
     const val PUBLIC_RELEASES_URL = "$PUBLIC_REPO_URL/releases"
     private const val LATEST_API_URL = "https://api.github.com/repos/$PUBLIC_REPO_SLUG/releases/latest"
+    const val ACTIVE_CHANGELOG_REPO_SLUG = "irexanon/HollowX"
+    private const val CHANGELOG_PREFS_NAME = "hollowx_changelog_cache"
+    private const val KEY_CACHED_APP_VERSION = "cached_app_version"
+    private const val KEY_CACHED_VERSION_TAG = "cached_version_tag"
+    private const val KEY_CACHED_RELEASE_TITLE = "cached_release_title"
+    private const val KEY_CACHED_PUBLISHED_AT = "cached_published_at"
+    private const val KEY_CACHED_HIGHLIGHTS_JSON = "cached_highlights_json"
+    private val MARKDOWN_LINK_REGEX = Regex("\\[([^\\]]+)\\]\\([^)]+\\)")
 
     private val SHA256_REGEX = Regex("\\b([0-9a-fA-F]{64})\\b")
 
@@ -461,6 +500,279 @@ object GithubReleaseUpdater {
                 context.startActivity(intent)
             }
             "Opened $safeFileName installer"
+        }
+    }
+
+    internal fun inferChangelogIconKind(text: String): ChangelogIconKind {
+        val lower = text.lowercase()
+        return when {
+            listOf("fingerprint", "identity", "imei", "meid", "imsi", "iccid", "android id", "serial", "hardware", "device model", "mac").any { it in lower } ->
+                ChangelogIconKind.IDENTITY
+            listOf("vpn", "proxy", "region", "carrier", "timezone", "locale", "xray", "dns", "network", "country").any { it in lower } ->
+                ChangelogIconKind.REGION
+            listOf("gps", "location", "map", "drift", "coordinate").any { it in lower } ->
+                ChangelogIconKind.LOCATION
+            listOf("pin", "lock", "security", "biometric", "guard", "checksum", "sha-256", "leak").any { it in lower } ->
+                ChangelogIconKind.LOCK
+            listOf("amoled", "theme", "ui", "stealth", "hide", "disguise", "banner", "dashboard", "shield", "settings", "onboarding", "cold-start", "motion").any { it in lower } ->
+                ChangelogIconKind.SHIELD
+            else -> ChangelogIconKind.INFO
+        }
+    }
+
+    private fun defaultTitleForIcon(kind: ChangelogIconKind): String = when (kind) {
+        ChangelogIconKind.IDENTITY -> "Identity & Hardware"
+        ChangelogIconKind.REGION -> "Region & Network"
+        ChangelogIconKind.LOCATION -> "Location & Map"
+        ChangelogIconKind.LOCK -> "Security & Guard"
+        ChangelogIconKind.SHIELD -> "Interface & Stealth"
+        ChangelogIconKind.INFO -> "Release Highlight"
+    }
+
+    internal fun parseChangelogHighlights(markdown: String, maxItems: Int = 5): List<ChangelogHighlightItem> {
+        if (markdown.isBlank()) return emptyList()
+        val trimmedSection = markdown
+            .substringBefore("### Requirements")
+            .substringBefore("## Requirements")
+            .substringBefore("### Verification")
+            .substringBefore("## Verification")
+            .substringBefore("### Installation")
+            .substringBefore("**Full Changelog**")
+
+        val items = mutableListOf<ChangelogHighlightItem>()
+        var inCodeBlock = false
+        for (rawLine in trimmedSection.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+                continue
+            }
+            if (inCodeBlock || trimmed.isBlank()) continue
+            if (trimmed.startsWith("#") || trimmed == "---" || trimmed == "***") continue
+            if (trimmed.startsWith("Full Changelog", ignoreCase = true)) continue
+
+            val strippedBullet = trimmed
+                .replace(Regex("^[-*•]\\s+"), "")
+                .replace(Regex("^\\d+[.)]\\s+"), "")
+                .let { MARKDOWN_LINK_REGEX.replace(it, "$1") }
+                .replace("**", "")
+                .replace("__", "")
+                .replace("`", "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+            if (strippedBullet.length < 6) continue
+
+            val colonIdx = strippedBullet.indexOf(':')
+            val dashIdx = strippedBullet.indexOf(" — ").takeIf { it > 0 } ?: strippedBullet.indexOf(" - ")
+
+            val (title, summary) = when {
+                colonIdx in 3..58 &&
+                    !strippedBullet.substring(0, colonIdx).contains("http", ignoreCase = true) &&
+                    strippedBullet.substring(colonIdx + 1).trim().isNotEmpty() -> {
+                    strippedBullet.substring(0, colonIdx).trim().trimEnd('-', ' ') to
+                        strippedBullet.substring(colonIdx + 1).trim()
+                }
+                dashIdx in 3..58 && strippedBullet.substring(dashIdx + 3).trim().isNotEmpty() -> {
+                    strippedBullet.substring(0, dashIdx).trim() to
+                        strippedBullet.substring(dashIdx + 3).trim()
+                }
+                else -> {
+                    val iconKind = inferChangelogIconKind(strippedBullet)
+                    defaultTitleForIcon(iconKind) to strippedBullet
+                }
+            }
+
+            if (title.isNotBlank() && summary.isNotBlank()) {
+                val iconKind = inferChangelogIconKind("$title $summary")
+                items += ChangelogHighlightItem(
+                    title = title,
+                    summary = summary,
+                    iconKind = iconKind
+                )
+                if (items.size >= maxItems) break
+            }
+        }
+        return items
+    }
+
+    internal fun extractReleaseSubtitle(releaseName: String, tagName: String): String {
+        val cleanName = releaseName.trim()
+        if (cleanName.isBlank()) return ""
+        val separators = listOf(" — ", " - ", ": ")
+        for (sep in separators) {
+            val idx = cleanName.indexOf(sep)
+            if (idx >= 0 && idx + sep.length < cleanName.length) {
+                return cleanName.substring(idx + sep.length).trim()
+            }
+        }
+        return cleanName
+            .removePrefix("HollowX")
+            .trim()
+            .removePrefix(tagName)
+            .trim()
+    }
+
+    internal fun parseReleaseChangelogFromArray(
+        jsonArrayBody: String,
+        localVersion: String = BuildConfig.VERSION_NAME
+    ): GithubReleaseChangelog? {
+        val array = runCatching { JSONArray(jsonArrayBody) }.getOrNull() ?: return null
+        val cleanLocal = normalizeVersion(localVersion)
+
+        data class Candidate(
+            val tagName: String,
+            val cleanVer: String,
+            val releaseName: String,
+            val publishedAt: String,
+            val highlights: List<ChangelogHighlightItem>,
+            val isPrerelease: Boolean
+        )
+
+        val candidates = mutableListOf<Candidate>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val tag = obj.optString("tag_name", "").trim()
+            if (tag.isBlank()) continue
+            val body = obj.optString("body", "")
+            val highlights = parseChangelogHighlights(body)
+            if (highlights.isEmpty()) continue
+            val relName = obj.optString("name", "HollowX $tag").ifBlank { "HollowX $tag" }
+            val publishedAt = obj.optString("published_at", "").take(10)
+            candidates += Candidate(
+                tagName = tag,
+                cleanVer = normalizeVersion(tag),
+                releaseName = relName,
+                publishedAt = publishedAt,
+                highlights = highlights,
+                isPrerelease = obj.optBoolean("prerelease", false)
+            )
+        }
+        if (candidates.isEmpty()) return null
+
+        val chosen = candidates.firstOrNull { it.cleanVer == cleanLocal }
+            ?: candidates.firstOrNull { !it.isPrerelease }
+            ?: candidates.first()
+
+        return GithubReleaseChangelog(
+            versionTag = if (chosen.tagName.startsWith("v", ignoreCase = true)) chosen.tagName else "v${chosen.tagName}",
+            releaseTitle = extractReleaseSubtitle(chosen.releaseName, chosen.tagName),
+            publishedAt = chosen.publishedAt,
+            highlights = chosen.highlights,
+            isFromGithub = true
+        )
+    }
+
+    internal fun saveCachedChangelog(
+        context: Context,
+        changelog: GithubReleaseChangelog,
+        localVersion: String = BuildConfig.VERSION_NAME
+    ) {
+        val arr = JSONArray()
+        for (item in changelog.highlights) {
+            arr.put(
+                JSONObject()
+                    .put("title", item.title)
+                    .put("summary", item.summary)
+                    .put("icon", item.iconKind.name)
+            )
+        }
+        context.getSharedPreferences(CHANGELOG_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CACHED_APP_VERSION, normalizeVersion(localVersion))
+            .putString(KEY_CACHED_VERSION_TAG, changelog.versionTag)
+            .putString(KEY_CACHED_RELEASE_TITLE, changelog.releaseTitle)
+            .putString(KEY_CACHED_PUBLISHED_AT, changelog.publishedAt)
+            .putString(KEY_CACHED_HIGHLIGHTS_JSON, arr.toString())
+            .apply()
+    }
+
+    fun loadCachedOrDefaultChangelog(
+        context: Context,
+        fallbackHighlights: List<ChangelogHighlightItem>,
+        localVersion: String = BuildConfig.VERSION_NAME
+    ): GithubReleaseChangelog {
+        val prefs = context.getSharedPreferences(CHANGELOG_PREFS_NAME, Context.MODE_PRIVATE)
+        val cachedForVer = prefs.getString(KEY_CACHED_APP_VERSION, "").orEmpty()
+        val cleanLocal = normalizeVersion(localVersion)
+        if (cachedForVer == cleanLocal) {
+            val rawJson = prefs.getString(KEY_CACHED_HIGHLIGHTS_JSON, "").orEmpty()
+            if (rawJson.isNotBlank()) {
+                val parsed = runCatching {
+                    val arr = JSONArray(rawJson)
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val title = obj.optString("title", "").trim()
+                            val summary = obj.optString("summary", "").trim()
+                            val iconName = obj.optString("icon", ChangelogIconKind.INFO.name)
+                            val kind = ChangelogIconKind.entries.firstOrNull { it.name == iconName }
+                                ?: ChangelogIconKind.INFO
+                            if (title.isNotBlank() && summary.isNotBlank()) {
+                                add(ChangelogHighlightItem(title = title, summary = summary, iconKind = kind))
+                            }
+                        }
+                    }
+                }.getOrDefault(emptyList())
+                if (parsed.isNotEmpty()) {
+                    val tag = prefs.getString(KEY_CACHED_VERSION_TAG, "v$cleanLocal").orEmpty()
+                        .ifBlank { "v$cleanLocal" }
+                    return GithubReleaseChangelog(
+                        versionTag = tag,
+                        releaseTitle = prefs.getString(KEY_CACHED_RELEASE_TITLE, "").orEmpty(),
+                        publishedAt = prefs.getString(KEY_CACHED_PUBLISHED_AT, "").orEmpty(),
+                        highlights = parsed,
+                        isFromGithub = true
+                    )
+                }
+            }
+        }
+        return GithubReleaseChangelog(
+            versionTag = "v$cleanLocal",
+            releaseTitle = "",
+            publishedAt = "",
+            highlights = fallbackHighlights,
+            isFromGithub = false
+        )
+    }
+
+    suspend fun fetchDynamicReleaseChangelog(
+        context: Context,
+        fallbackHighlights: List<ChangelogHighlightItem>,
+        localVersion: String = BuildConfig.VERSION_NAME
+    ): Result<GithubReleaseChangelog> = withContext(Dispatchers.IO) {
+        runCatching {
+            val repoSlugs = linkedSetOf(ACTIVE_CHANGELOG_REPO_SLUG, PUBLIC_REPO_SLUG)
+            var lastError: Throwable? = null
+            for (slug in repoSlugs) {
+                val url = "https://api.github.com/repos/$slug/releases?per_page=8"
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 10_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "HollowX-Android/${BuildConfig.VERSION_NAME}")
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        lastError = IllegalStateException("GitHub releases returned HTTP $code")
+                        continue
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val parsed = parseReleaseChangelogFromArray(body, localVersion)
+                    if (parsed != null && parsed.highlights.isNotEmpty()) {
+                        saveCachedChangelog(context, parsed, localVersion)
+                        return@runCatching parsed
+                    }
+                } catch (e: Throwable) {
+                    lastError = e
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            throw (lastError ?: IllegalStateException("No published GitHub release notes found"))
         }
     }
 

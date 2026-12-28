@@ -93,6 +93,7 @@ fun SettingsScreen(
     val scheme = MaterialTheme.colorScheme
     val settings by viewModel.settings.collectAsState()
     val releaseUpdateState by viewModel.releaseUpdateState.collectAsState()
+    val changelogState by viewModel.changelogState.collectAsState()
     val isBackupBusy by viewModel.isBackupBusy.collectAsState()
 
     var showHollowStealthDialog by remember { mutableStateOf(false) }
@@ -249,7 +250,10 @@ fun SettingsScreen(
                         icon = Icons.Default.Info,
                         title = "What's new",
                         subtitle = "v${BuildConfig.VERSION_NAME} changelog & highlights",
-                        onClick = { showChangelogDialog = true },
+                        onClick = {
+                            viewModel.refreshDynamicChangelog()
+                            showChangelogDialog = true
+                        },
                         testTag = "card_whats_new_changelog"
                     )
                 }
@@ -332,6 +336,7 @@ fun SettingsScreen(
 
     if (showChangelogDialog) {
         ChangelogDialog(
+            state = changelogState,
             onDismiss = {
                 showChangelogDialog = false
                 viewModel.markChangelogSeen(BuildConfig.VERSION_CODE)
