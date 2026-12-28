@@ -11,7 +11,7 @@ on:
       release_tag:
         description: "Release tag (e.g. v2.3.0)"
         required: false
-        default: "v2.3.0"
+        default: "v2.5.0"
 
 jobs:
   build:
@@ -114,12 +114,30 @@ jobs:
           body: |
             ## HollowX ${{ steps.assets.outputs.tag }} — Obsidian Core
 
-            ### What's New in v2.3.0
-            - **Monochrome AMOLED & Darker Carbon Theme:** Pure `#000000` AMOLED canvas on OLED displays with `#080809` dark carbon fallback on non-AMOLED panels, bundled `Plus Jakarta Sans` & `JetBrains Mono` typography, and crisp high-contrast surfaces
-            - **Fluid Physics Motion & Refreshed UI:** Staggered list entrances, tactile spring press detents, count-up hero tiles, compact non-overlapping cards, and restored `"Your Privacy, Your Rules"` banner
-            - **Deep Identity Spoofing Consistency:** Consistent `Build`/`SystemProperties`, unicast MAC & interface scoping, Luhn-valid cross-API IMEI/MEID/TAC/IMSI/ICCID, synced `SubscriptionInfo`/`CarrierConfigManager`, `Settings.Secure.LOCATION_MODE`, and sticky battery broadcast spoofing
-            - **Instant Cold-Start Configured Apps:** Synthesizes configured hidden & spoofed apps immediately on startup so enabled apps never appear delayed or empty
-            - **Streamlined Settings:** Unified `"Hide & disguise HollowX"` configuration, first-launch-only onboarding guide, and clean `"Backup & restore"` workflow
+            ### What's New (v2.1.0 → ${{ steps.assets.outputs.tag }})
+            - **Independent Identity & Native Engine:** Spoof Device IDs separately from your phone model, powered by our clean-room C++17 native hook core (`libhollow_core.so`) for Build, system properties, and POSIX parity
+            - **Region Spoof & 1-Tap VPN Sync:** Match carrier, SIM operator, timezone, WebView `Accept-Language`, and GPS to your active VPN exit country without dashboard clutter
+            - **9-Surface Stealth & Pre-Launch Guard:** Expanded 9-surface HideScope, Android 14+ icon overlays, Private Space support, fail-closed IP leak blocking, and ZIP backup & restore
+            - **Live Map Picker & Routing Audit:** Multi-source interactive map picker with Nominatim city search, natural GPS drift, local IP/DNS leak audit, and companion routing rules exporter
+            - **Stealth AMOLED UI & Dynamic Changelog:** Deep matte-black OLED surfaces, classic monochrome shield banner, minimalist dashboard tiles, and live GitHub release highlights
+
+            ### Detailed Changelog (v2.2.0 → ${{ steps.assets.outputs.tag }})
+            #### Identity, Native Core & Stealth
+            - Clean-room C++17 native hook runtime (`libhollow_core.so`) with PLT/GOT Bionic property spoofing, POSIX `TZ` locking, `getifaddrs` VPN masking, and `memfd` virtualization
+            - Independent toggles for **Phone Model** vs **Device IDs** (Android ID, IMEI/MEID, IMSI, ICCID, MAC, Serial, Advertising ID, Widevine) so each can run cleanly on its own
+            - Expanded 9-surface **HideScope**, Android 14+ launcher icon overlay parity, Private Space support, anti-recursion launcher guard, and R8/SELinux resilience
+            - Instant cold-start synthesis for configured apps + streamlined **Save & Relaunch** per-app workflow
+
+            #### VPN, Region & Location Parity
+            - Native **Region Spoof** toggle inside per-app setup with one-tap **Match VPN** sync and a 32-region carrier/timezone/locale library
+            - Hardened Xray detached root daemon with IPv6/DNS routing parity, **Local IP & DNS Audit**, and **Routing Rules** export
+            - Fail-closed **Pre-Launch Guard** and natural **GPS Drift** alongside GMS Fused Location + live multi-source Map Tile Picker
+
+            #### Interface, Updater & Security
+            - Pure `#000000` AMOLED OLED surfaces with `#101013` matte-black cards, classic monochrome hero banner, and clean top-bar white emblem
+            - Flagship editorial **What's New** bottom sheet triggered automatically after first setup and app upgrades, dynamically synced from GitHub Releases
+            - Hardened in-app self-updater with SHA-256 verification, strict signing-certificate self-match pinning, multi-mirror HTTPS failover, and zero-PII **Hook Health Diagnostics**
+            - Portable **ZIP Backup & Restore** plus Material 3 setup wizard and PIN lock
 
             ### Requirements
             - Android 7.0+ (Android 12–16 recommended)

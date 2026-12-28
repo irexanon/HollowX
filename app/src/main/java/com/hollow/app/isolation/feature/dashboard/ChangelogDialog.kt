@@ -74,23 +74,28 @@ object HollowChangelogCatalog {
     val defaultHighlights: List<ChangelogHighlightItem> = listOf(
         ChangelogHighlightItem(
             iconKind = ChangelogIconKind.IDENTITY,
-            title = "Independent Identity Controls",
-            summary = "Spoof Device IDs without altering your real phone model, or switch models on their own."
+            title = "Independent Identity & Native Engine",
+            summary = "Spoof Device IDs separately from your phone model, powered by our C++17 native hook core."
         ),
         ChangelogHighlightItem(
             iconKind = ChangelogIconKind.REGION,
-            title = "Region & VPN Sync",
-            summary = "Align carrier, timezone, language, and GPS with your active VPN exit country in one tap."
+            title = "Region Spoof & 1-Tap VPN Sync",
+            summary = "Match carrier, timezone, language, and GPS to your active VPN exit country cleanly."
+        ),
+        ChangelogHighlightItem(
+            iconKind = ChangelogIconKind.LOCK,
+            title = "9-Surface Stealth & Launch Guard",
+            summary = "Expanded HideScope, Android 14+ icon overlays, fail-closed IP leak protection, and ZIP backup."
         ),
         ChangelogHighlightItem(
             iconKind = ChangelogIconKind.LOCATION,
-            title = "Live Map & Launch Guard",
-            summary = "Pin exact GPS coordinates with natural drift and block launches if your IP leaks."
+            title = "Live Map Picker & DNS Audit",
+            summary = "Search cities, add natural GPS drift, and run local IP/DNS parity audits."
         ),
         ChangelogHighlightItem(
             iconKind = ChangelogIconKind.SHIELD,
-            title = "Refined Stealth Experience",
-            summary = "Deep AMOLED black surfaces, minimalist dashboard, and cleaner per-app toggles."
+            title = "Minimalist AMOLED & Live Changelog",
+            summary = "Matte-black OLED surfaces, clean dashboard cards, and dynamic GitHub release highlights."
         )
     )
 
