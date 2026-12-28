@@ -185,7 +185,6 @@ fun DashboardScreen(
                     title = "Hide App",
                     metricValue = hiddenOrDisguisedCount,
                     metricFallback = null,
-                    subtitle = if (hiddenOrDisguisedCount == 0) "Launcher stealth" else "Apps disguised",
                     accentColor = scheme.primary,
                     icon = Icons.Default.VisibilityOff,
                     onClick = onNavigateToAppHider,
@@ -198,7 +197,6 @@ fun DashboardScreen(
                     title = "Identity",
                     metricValue = identitySpoofedCount,
                     metricFallback = null,
-                    subtitle = if (identitySpoofedCount == 0) "Hardware spoof" else "Apps isolated",
                     accentColor = scheme.primary,
                     icon = Icons.Default.Fingerprint,
                     onClick = onNavigateToDeviceSpoofer,
@@ -221,7 +219,6 @@ fun DashboardScreen(
                     title = "Virtual GPS",
                     metricValue = locationSpoofedCount,
                     metricFallback = null,
-                    subtitle = if (locationSpoofedCount == 0) "Mock location" else "Apps teleported",
                     accentColor = scheme.primary,
                     icon = Icons.Default.GpsFixed,
                     onClick = onNavigateToGpsSpoofer,
@@ -234,16 +231,6 @@ fun DashboardScreen(
                     title = "VPN & Proxy",
                     metricValue = if (isVpnOn) routedAppsCount else 0,
                     metricFallback = if (isVpnOn) "ON" else "OFF",
-                    subtitle = when {
-                        isVpnOn && activeServer != null && settings.connectWholeDevice ->
-                            "[${activeServer.countryCode}] Whole Device"
-                        isVpnOn && activeServer != null ->
-                            "[${activeServer.countryCode}] $routedAppsCount Routed"
-                        activeServer != null ->
-                            "${activeServer.protocol.name} • ${activeServer.host}"
-                        else ->
-                            "Import VLESS / VMess"
-                    },
                     accentColor = if (isVpnOn) StatusActiveGreen else scheme.primary,
                     icon = Icons.Default.Public,
                     onClick = onNavigateToVpnProxy,
@@ -628,13 +615,13 @@ private fun BentoModuleTile(
     title: String,
     metricValue: Int,
     metricFallback: String?,
-    subtitle: String,
     accentColor: Color,
     icon: ImageVector,
     onClick: () -> Unit,
     testTag: String,
     delayMillis: Long = 0L,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
@@ -720,14 +707,16 @@ private fun BentoModuleTile(
                         maxLines = 1
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

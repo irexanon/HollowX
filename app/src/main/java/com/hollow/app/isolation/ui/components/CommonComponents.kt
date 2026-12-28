@@ -293,21 +293,21 @@ fun HollowDynamicEmblem(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(scheme.primaryContainer)
+            .background(scheme.primary)
     ) {
         Canvas(
             modifier = Modifier
                 .size(size * 0.54f)
                 .graphicsLayer { rotationZ = rotation }
         ) {
-            val strokePx = 1.6.dp.toPx()
+            val strokePx = 1.7.dp.toPx()
             val radius = (this.size.minDimension - strokePx) / 2f
             val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
                 intervals = floatArrayOf(3.2.dp.toPx(), 2.4.dp.toPx()),
                 phase = 0f
             )
             drawCircle(
-                color = scheme.primary,
+                color = scheme.onPrimary,
                 radius = radius,
                 style = Stroke(width = strokePx, pathEffect = dashEffect, cap = StrokeCap.Round)
             )
