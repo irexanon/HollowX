@@ -13,6 +13,7 @@ import com.hollow.app.isolation.data.entity.AppIsolationConfig
 import com.hollow.app.isolation.data.repository.AuditRepository
 import com.hollow.app.isolation.data.repository.IsolationConfigRepository
 import com.hollow.app.isolation.data.repository.SettingsRepository
+import com.hollow.app.isolation.model.AppSettings
 import com.hollow.app.isolation.model.AuditAction
 import com.hollow.app.isolation.model.DeviceProfilePreset
 import com.hollow.app.isolation.model.IsolationRuleManager
@@ -35,6 +36,7 @@ class DeviceSpooferViewModel(
 ) : ViewModel() {
 
     val allInstalledApps: StateFlow<List<InstalledAppInfo>> = configRepository.allInstalledApps
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
     val privacyProfiles: StateFlow<List<PrivacyProfile>> = settingsRepository.privacyProfiles
     val deadmanBlockedIncidents: StateFlow<List<DeadmanIncident>> = RootDeadmanWatchdog.blockedUidsFlow
     val realHardware: RealHardwareSnapshot = settingsRepository.realHardware
@@ -124,7 +126,8 @@ class DeviceSpooferViewModel(
         guardBlockedCountries: String = appInfo.guardBlockedCountries,
         guardBlockHttpProxy: Boolean = appInfo.guardBlockHttpProxy,
         guardBlockIpMismatch: Boolean = appInfo.guardBlockIpMismatch,
-        lastVerifiedExitCountry: String = appInfo.lastVerifiedExitCountry
+        lastVerifiedExitCountry: String = appInfo.lastVerifiedExitCountry,
+        vpnProxyEnabled: Boolean = appInfo.vpnProxyEnabled
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val existing = configRepository.getConfigForInstance(appInfo.packageName, appInfo.userId)
@@ -220,6 +223,8 @@ class DeviceSpooferViewModel(
                 guardBlockHttpProxy = guardBlockHttpProxy,
                 guardBlockIpMismatch = guardBlockIpMismatch,
                 lastVerifiedExitCountry = lastVerifiedExitCountry.trim(),
+                vpnProxyEnabled = vpnProxyEnabled,
+                proxyServerId = if (vpnProxyEnabled) existing.proxyServerId.ifBlank { settingsRepository.settings.value.activeProxyServerId } else existing.proxyServerId,
                 lastAccessedTimestamp = System.currentTimeMillis()
             )
             configRepository.insertOrUpdateConfig(updated)

@@ -48,6 +48,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +93,14 @@ fun ConfigurePrivacyCategorizedScreen(
     var showRegionLibrary by remember { mutableStateOf(false) }
     var showInlineMapPicker by remember { mutableStateOf(false) }
     val realHw = viewModel.realHardware
+    val vpnSettings by viewModel.settings.collectAsState()
+    val activeVpnServer = vpnSettings.activeServer
+    val vpnMatchedRegion = remember(activeVpnServer?.countryCode) {
+        RegionPresetCatalog.findByCountryIso(activeVpnServer?.countryCode)
+    }
+    var vpnProxyEnabled by remember(appInfo.instanceKey) {
+        mutableStateOf(appInfo.vpnProxyEnabled)
+    }
 
     BackHandler { onBack() }
 
@@ -386,7 +395,8 @@ fun ConfigurePrivacyCategorizedScreen(
             preLaunchGuardEnabled = preLaunchGuardEnabled,
             guardBlockedCountries = guardBlockedCountries.trim().ifBlank { RegionPresetCatalog.DEFAULT_BLOCKED_COUNTRIES },
             guardBlockHttpProxy = guardBlockHttpProxy,
-            guardBlockIpMismatch = guardBlockIpMismatch
+            guardBlockIpMismatch = guardBlockIpMismatch,
+            vpnProxyEnabled = vpnProxyEnabled
         )
         onBack()
     }
@@ -578,7 +588,7 @@ fun ConfigurePrivacyCategorizedScreen(
                                     spoofRegionEnabled = enabled
                                     if (enabled) {
                                         if (selectedRegionPresetId.isBlank() && spoofTimezoneId.isBlank() && !spoofLocationEnabled) {
-                                            val defaultPreset = RegionPresetCatalog.PRESETS.first()
+                                            val defaultPreset = vpnMatchedRegion ?: RegionPresetCatalog.PRESETS.first()
                                             selectedRegionPresetId = defaultPreset.id
                                             spoofNetworkEnabled = true
                                             carrierName = defaultPreset.carrierName
@@ -589,6 +599,9 @@ fun ConfigurePrivacyCategorizedScreen(
                                             spoofLocationEnabled = true
                                             spoofLatitude = defaultPreset.latitude
                                             spoofLongitude = defaultPreset.longitude
+                                        }
+                                        if (activeVpnServer != null) {
+                                            vpnProxyEnabled = true
                                         }
                                     } else {
                                         selectedRegionPresetId = ""
@@ -618,12 +631,37 @@ fun ConfigurePrivacyCategorizedScreen(
                                             .size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
+                                    val vpnNote = when {
+                                        activeVpnServer != null && vpnMatchedRegion != null ->
+                                            "VPN server [${activeVpnServer.countryCode}] ready — route this app via VPN below so exit IP matches your spoofed timezone, carrier & GPS."
+                                        activeVpnServer != null ->
+                                            "Active VPN server is [${activeVpnServer.countryCode}] — pick a matching region below and enable Route via VPN."
+                                        else ->
+                                            "Note: Import & connect a matching VPN country in VPN & Proxy so your exit IP aligns with this timezone, carrier & GPS."
+                                    }
                                     Text(
-                                        text = "Note: Connect a matching VPN exit country in VPN & Proxy so your IP aligns with this timezone, locale, carrier & GPS. Enable Pre-Launch Guard below to block accidental IP leaks.",
+                                        text = vpnNote,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = scheme.onSurfaceVariant
                                     )
                                 }
+                            }
+                            add {
+                                NativeSwitchRow(
+                                    title = "Route App via VPN",
+                                    subtitle = when {
+                                        activeVpnServer != null && vpnProxyEnabled ->
+                                            "Active • ${activeVpnServer.flagEmoji} ${activeVpnServer.name} (${activeVpnServer.countryCode})"
+                                        activeVpnServer != null ->
+                                            "Off • Tap to tunnel via ${activeVpnServer.name} (${activeVpnServer.countryCode})"
+                                        else ->
+                                            "No VPN server selected — configure one in VPN & Proxy"
+                                    },
+                                    checked = vpnProxyEnabled,
+                                    onCheckedChange = { vpnProxyEnabled = it },
+                                    testTag = "switch_region_route_vpn",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
                             }
                             add {
                                 Column(
@@ -646,6 +684,38 @@ fun ConfigurePrivacyCategorizedScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            if (vpnMatchedRegion != null) {
+                                                val isVpnMatched = selectedRegionPresetId == vpnMatchedRegion.id
+                                                Surface(
+                                                    shape = RoundedCornerShape(50),
+                                                    color = if (isVpnMatched) scheme.primary else scheme.surfaceContainerHigh,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable {
+                                                            selectedRegionPresetId = vpnMatchedRegion.id
+                                                            spoofNetworkEnabled = true
+                                                            carrierName = vpnMatchedRegion.carrierName
+                                                            simOperator = vpnMatchedRegion.simOperatorNumeric
+                                                            countryIso = vpnMatchedRegion.countryIso
+                                                            spoofTimezoneId = vpnMatchedRegion.timezoneId
+                                                            spoofLocaleTag = vpnMatchedRegion.localeTag
+                                                            spoofLocationEnabled = true
+                                                            spoofLatitude = vpnMatchedRegion.latitude
+                                                            spoofLongitude = vpnMatchedRegion.longitude
+                                                            vpnProxyEnabled = true
+                                                        }
+                                                        .testTag("btn_match_active_vpn_region")
+                                                ) {
+                                                    Text(
+                                                        text = "Match VPN (${vpnMatchedRegion.countryIso.uppercase()})",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = if (isVpnMatched) scheme.onPrimary else scheme.onSurface,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                            }
                                             Surface(
                                                 shape = RoundedCornerShape(50),
                                                 color = if (spoofLocationEnabled) scheme.primary else scheme.surfaceContainerHigh,
